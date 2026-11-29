@@ -25,7 +25,8 @@ Add these under Settings > Secrets and variables > Actions.
 ## VPS prerequisites
 
 - Docker with the compose plugin, `make` and `rsync` installed.
-- `$VPS_DEPLOY_PATH/.env` (kept across deploys) with at least `BIND=0.0.0.0` to expose the proxy publicly, and `ANTARES_ALLOWED_ORIGINS=<url>` matching the URL users open. `PROXY_PORT` defaults to `80`.
+- `$VPS_DEPLOY_PATH/.env` (kept across deploys) with `ANTARES_ALLOWED_ORIGINS=<url>` matching the URL users open.
+- The external Docker network `proxy` (see [TLS](#tls)).
 
 ## Model bundles
 
@@ -43,11 +44,10 @@ The manual **Train Fang model** workflow (Actions tab) downloads `data/extracted
 
 ## TLS
 
-The prod proxy is Caddy. Point a DNS A record at the VPS, open ports 80 and 443, and add to `.env`:
+TLS is handled by the shared edge proxy in [`rachzy/vps-proxy`](https://github.com/rachzy/vps-proxy), which owns ports 80 and 443 on the VPS and forwards `antares.rachzy.com` to this stack's proxy over the external Docker network `proxy`. Create the network once on the VPS, before the first deploy:
 
 ```sh
-SITE_ADDRESS=your.domain.com
-ANTARES_ALLOWED_ORIGINS=https://your.domain.com
+docker network create proxy
 ```
 
-Caddy then gets and renews a Let's Encrypt certificate on its own (kept in the `antares-caddy-data` volume). Without `SITE_ADDRESS` it serves plain HTTP on port 80.
+The proxy in this stack serves plain HTTP on port 80 inside that network and publishes no host ports. Set `ANTARES_ALLOWED_ORIGINS=https://antares.rachzy.com` in `.env`.

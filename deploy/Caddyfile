@@ -1,4 +1,4 @@
-{$SITE_ADDRESS::80} {
+:80 {
 	handle_path /api/* {
 		reverse_proxy api:8080 {
 			flush_interval -1

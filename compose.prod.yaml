@@ -17,17 +17,15 @@ services:
   proxy:
     <<: *restart
     image: caddy:2-alpine
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
-    ports:
-      - '${BIND:-127.0.0.1}:${PROXY_PORT:-80}:80'
-      - '${BIND:-127.0.0.1}:${PROXY_TLS_PORT:-443}:443'
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - antares-caddy-data:/data
+    networks:
+      default: {}
+      proxy: { aliases: [antares-proxy] }
     depends_on:
       - api
       - www
 
-volumes:
-  antares-caddy-data:
+networks:
+  proxy:
+    external: true
