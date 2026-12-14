@@ -1,4 +1,4 @@
-name: Fang config choices
+name: "[PR] Check for new Fang config recipes"
 
 on:
   pull_request:
