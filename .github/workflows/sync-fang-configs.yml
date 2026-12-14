@@ -13,15 +13,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+      - run: uv lock --upgrade-package fang
+        working-directory: apps/fang
       - run: python3 scripts/sync-fang-configs.py
       - uses: peter-evans/create-pull-request@v7
         with:
           branch: chore/sync-fang-configs
           base: ${{ github.ref_name }}
-          add-paths: .github/workflows/train-model.yml
+          add-paths: |
+            .github/workflows/train-model.yml
+            apps/fang/uv.lock
           commit-message: "chore: sync Fang config choices"
           title: "chore: sync Fang config choices"
           body: |
             ## Summary
 
-            - Refresh the Train Fang model config choices from `fang configs`.
+            - Relock Fang to the latest `main` and refresh the Train Fang model config choices from `fang configs`.
