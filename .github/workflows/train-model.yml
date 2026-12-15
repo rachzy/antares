@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
       shaula_ref:
-        description: Branch or tag of rachzy/shaula to take data/extracted from.
+        description: Branch or tag of rachzy/shaula to take data/store (Parquet) from.
         required: false
         default: main
 

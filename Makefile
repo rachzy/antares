@@ -89,12 +89,14 @@ SHAULA_REPO   ?= rachzy/shaula
 SHAULA_REF    ?= main
 TRAIN_DATA    ?= .data/training/extracted
 
-fang-data: ## Download data/extracted from the Shaula repo into TRAIN_DATA (needs GITHUB_TOKEN if private)
-	@rm -rf "$(TRAIN_DATA)" && mkdir -p "$(TRAIN_DATA)"
+fang-data: ## Fetch Shaula's data/store (Parquet) and unpack it into TRAIN_DATA as CSVs (needs uv; GITHUB_TOKEN if private)
+	@rm -rf "$(TRAIN_DATA)" "$(TRAIN_DATA).store" && mkdir -p "$(TRAIN_DATA)" "$(TRAIN_DATA).store"
 	curl -fsSL $(if $(GITHUB_TOKEN),-H "Authorization: Bearer $(GITHUB_TOKEN)") \
 		"https://api.github.com/repos/$(SHAULA_REPO)/tarball/$(SHAULA_REF)" \
-		| tar -xz -C "$(TRAIN_DATA)" --strip-components=3 --wildcards '*/data/extracted/*'
-	@echo "$$(ls "$(TRAIN_DATA)" | wc -l) files in $(TRAIN_DATA)"
+		| tar -xz -C "$(TRAIN_DATA).store" --strip-components=3 --wildcards '*/data/store/*'
+	uvx --from "shaula[data] @ git+https://github.com/$(SHAULA_REPO)@$(SHAULA_REF)" \
+		shaula-data --store "$(TRAIN_DATA).store" --extracted "$(TRAIN_DATA)" unpack
+	@echo "$$(find "$(TRAIN_DATA)" -type f | wc -l) files in $(TRAIN_DATA)"
 
 fang-train: fang-data ## Train a Fang model into the served models volume (RUN_ID= CONFIG= SKIP_EVAL=1)
 	$(COMPOSE) run --rm --no-deps -v "$(abspath $(TRAIN_DATA)):/data:ro" fang \
