@@ -8,12 +8,9 @@ on:
         required: false
         default: ''
       config:
-        description: Bundled Fang config (kept in sync by `make sync-configs`).
-        type: choice
+        description: Bundled Fang config name (see `fang configs`), e.g. recipe-v5.
+        required: false
         default: default
-        options:
-          - default
-          - recipe-v3
       skip_evaluation:
         description: Skip the nested evaluation (much faster, but the run has no honest metrics).
         type: boolean

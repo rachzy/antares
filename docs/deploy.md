@@ -40,9 +40,9 @@ This writes `FANG_MODELS_DIR` to `.env`, bind-mounts it at `/var/lib/fang/models
 
 ### Training on the VPS
 
-The manual **Train Fang model** workflow (Actions tab) downloads `data/extracted` from `rachzy/shaula`, runs `fang train` in a one-off Fang container that writes into the served models volume, and checks the run is listed. Inputs: model name (empty = timestamp), bundled config name (empty = default), skip evaluation, and the Shaula ref. Fang lists runs on every request, so no restart is needed. Add the `SHAULA_DATA_TOKEN` secret (a read-only token) if `rachzy/shaula` is private. By hand: `make fang-train RUN_ID=... CONFIG=... SKIP_EVAL=1`. The config dropdown comes from `fang configs`: after bumping Fang run `make sync-configs` (a PR check fails when the list is stale).
+The manual **Train Fang model** workflow (Actions tab) downloads `data/extracted` from `rachzy/shaula`, runs `fang train` in a one-off Fang container that writes into the served models volume, and checks the run is listed. Inputs: model name (empty = timestamp), bundled config name (free text, default `default`, e.g. `recipe-v5`), skip evaluation, and the Shaula ref. Fang lists runs on every request, so no restart is needed. Add the `SHAULA_DATA_TOKEN` secret (a read-only token) if `rachzy/shaula` is private. By hand: `make fang-train RUN_ID=... CONFIG=... SKIP_EVAL=1`.
 
-## TLS
+## TLS and the edge proxy
 
 TLS is handled by the shared edge proxy in [`rachzy/vps-proxy`](https://github.com/rachzy/vps-proxy), which owns ports 80 and 443 on the VPS and forwards `antares.rachzy.com` to this stack's proxy over the external Docker network `proxy`. Create the network once on the VPS, before the first deploy:
 

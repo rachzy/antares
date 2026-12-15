@@ -239,7 +239,7 @@ wheels = [
 [[package]]
 name = "fang"
 version = "0.0.1a0"
-source = { git = "https://github.com/rachzy/fang?branch=main#f78326bbaf584de130859571e7152b7b27361213" }
+source = { git = "https://github.com/rachzy/fang?branch=main#4e0103c34783a1d27e9e6eff59bcd1ee23598eae" }
 dependencies = [
     { name = "catboost" },
     { name = "joblib" },
