@@ -25,7 +25,8 @@ Add these under Settings > Secrets and variables > Actions.
 ## VPS prerequisites
 
 - Docker with the compose plugin, `make` and `rsync` installed.
-- `$VPS_DEPLOY_PATH/.env` (kept across deploys) with at least `BIND=0.0.0.0` to expose the proxy publicly, and `ANTARES_ALLOWED_ORIGINS=<url>` matching the URL users open. `PROXY_PORT` defaults to `80`.
+- `$VPS_DEPLOY_PATH/.env` (kept across deploys) with at least `ANTARES_ALLOWED_ORIGINS=<url>` matching the URL users open.
+- The external Docker network `proxy` (see TLS below).
 
 ## Model bundles
 
@@ -41,13 +42,6 @@ This writes `FANG_MODELS_DIR` to `.env`, bind-mounts it at `/var/lib/fang/models
 
 The manual **Train Fang model** workflow (Actions tab) downloads `data/extracted` from `rachzy/shaula`, runs `fang train` in a one-off Fang container that writes into the served models volume, and checks the run is listed. Inputs: model name (empty = timestamp), bundled config name (free text, default `default`, e.g. `recipe-v5`), skip evaluation, and the Shaula ref. Fang lists runs on every request, so no restart is needed. Add the `SHAULA_DATA_TOKEN` secret (a read-only token) if `rachzy/shaula` is private. By hand: `make fang-train RUN_ID=... CONFIG=... SKIP_EVAL=1`.
 
-## TLS
+## TLS and the edge proxy
 
-The prod proxy is Caddy. Point a DNS A record at the VPS, open ports 80 and 443, and add to `.env`:
-
-```sh
-SITE_ADDRESS=your.domain.com
-ANTARES_ALLOWED_ORIGINS=https://your.domain.com
-```
-
-Caddy then gets and renews a Let's Encrypt certificate on its own (kept in the `antares-caddy-data` volume). Without `SITE_ADDRESS` it serves plain HTTP on port 80.
+The prod stack publishes no ports. Its Caddy joins the external Docker network `proxy` with the alias `antares-proxy` and serves plain HTTP; the edge Caddy from [rachzy/vps-proxy](https://github.com/rachzy/vps-proxy) owns ports 80 and 443, gets the Let's Encrypt certificate and forwards `antares.rachzy.com` to `antares-proxy:80`. Create the network once on the VPS (`docker network create proxy`) and deploy vps-proxy before this stack. Set `ANTARES_ALLOWED_ORIGINS=https://antares.rachzy.com` in `.env`. `BIND` and `PROXY_PORT` no longer apply to prod; for a local stack use `make up-dev`.
