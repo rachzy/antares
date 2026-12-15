@@ -1,5 +1,8 @@
 .DEFAULT_GOAL := help
 
+# uv installs to ~/.local/bin, which a non-interactive ssh shell does not have on PATH.
+export PATH := $(HOME)/.local/bin:$(PATH)
+
 BIND       ?= 127.0.0.1
 WWW_PORT   ?= 8080
 SHAULA_PORT ?= 50051
