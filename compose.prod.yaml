@@ -20,15 +20,12 @@ services:
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
     networks:
-      default:
-      edge:
-        aliases:
-          - antares-proxy
+      default: {}
+      proxy: { aliases: [antares-proxy] }
     depends_on:
       - api
       - www
 
 networks:
-  edge:
-    name: proxy
+  proxy:
     external: true
