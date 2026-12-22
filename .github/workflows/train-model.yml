@@ -15,6 +15,10 @@ on:
         description: Skip the nested evaluation (much faster, but the run has no honest metrics).
         type: boolean
         default: false
+      fang_schema_ref:
+        description: Branch, tag or commit of rachzy/fang providing the training schema.
+        required: false
+        default: main
       shaula_ref:
         description: Branch or tag of rachzy/shaula to take data/store (Parquet) from.
         required: false
@@ -34,6 +38,7 @@ jobs:
       RUN_NAME: ${{ inputs.run_id }}
       CONFIG: ${{ inputs.config }}
       SKIP_EVAL: ${{ inputs.skip_evaluation && '1' || '' }}
+      FANG_SCHEMA_REF: ${{ inputs.fang_schema_ref }}
       SHAULA_REF: ${{ inputs.shaula_ref }}
     steps:
       - name: Configure SSH
@@ -52,14 +57,20 @@ jobs:
             ServerAliveInterval 30
           CONF
 
-      - name: Resolve run id
+      - name: Resolve training inputs
         run: |
-          if [ -z "$RUN_NAME" ]; then RUN_ID=""
+          if [ -z "$RUN_NAME" ]; then RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$(openssl rand -hex 4)"
           elif [[ "$RUN_NAME" =~ ^[0-9]{8}T[0-9]{6}Z-[0-9a-f]+$ ]]; then RUN_ID="$RUN_NAME"
           else RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%s' "$RUN_NAME" | sha1sum | cut -c1-8)"
           fi
           echo "RUN_ID=$RUN_ID" >> "$GITHUB_ENV"
-          [ -z "$RUN_ID" ] || echo "Model '$RUN_NAME' is trained as run $RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Training run $RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$CONFIG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid config"; exit 1; }
+          [[ "$FANG_SCHEMA_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "Invalid fang_schema_ref"; exit 1; }
+          SHA=$(curl -fsSL "https://api.github.com/repos/rachzy/fang/commits/$FANG_SCHEMA_REF" | jq -er .sha)
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "FANG_SCHEMA_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "Fang schema from rachzy/fang@$SHA" | tee -a "$GITHUB_STEP_SUMMARY"
           [[ "$SHAULA_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "Invalid shaula_ref"; exit 1; }
 
       # Detached so a dropped SSH session does not kill training; the log is followed until it exits.
@@ -71,11 +82,11 @@ jobs:
           printf '%s\n' "$DATA_TOKEN" | ssh vps "
             read -r GITHUB_TOKEN; export GITHUB_TOKEN
             cd '$DEPLOY_PATH' && mkdir -p .data
-            setsid nohup sh -c 'make fang-train ENV=prod RUN_ID=\"$RUN_ID\" CONFIG=\"$CONFIG\" SKIP_EVAL=\"$SKIP_EVAL\" SHAULA_REF=\"$SHAULA_REF\"; echo \$? > $LOG.exit' > '$LOG' 2>&1 < /dev/null &
+            setsid nohup sh -c 'make fang-train ENV=prod FANG_SCHEMA_REF=$FANG_SCHEMA_SHA RUN_ID=\"$RUN_ID\" CONFIG=\"$CONFIG\" SKIP_EVAL=\"$SKIP_EVAL\" SHAULA_REF=\"$SHAULA_REF\"; echo \$? > $LOG.exit' > '$LOG' 2>&1 < /dev/null &
           "
           ssh vps "cd '$DEPLOY_PATH' && while [ ! -f '$LOG.exit' ]; do sleep 5; done; cat '$LOG'; exit \$(cat '$LOG.exit')"
 
       - name: Verify the model is served
         run: |
           ssh vps "cd '$DEPLOY_PATH' && make -s fang-runs ENV=prod" | tee runs.txt
-          [ -z "$RUN_ID" ] || grep -q "^$RUN_ID " runs.txt || { echo "Run $RUN_ID is not servable"; exit 1; }
+          grep -q "^$RUN_ID " runs.txt || { echo "Run $RUN_ID is not servable"; exit 1; }
