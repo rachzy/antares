@@ -40,7 +40,11 @@ This writes `FANG_MODELS_DIR` to `.env`, bind-mounts it at `/var/lib/fang/models
 
 ### Training on the VPS
 
-The manual **Train Fang model** workflow (Actions tab) downloads `data/extracted` from `rachzy/shaula`, runs `fang train` in a one-off Fang container that writes into the served models volume, and checks the run is listed. Inputs: model name (empty = timestamp), bundled config name (free text, default `default`, e.g. `recipe-v5`), skip evaluation, and the Shaula ref. Fang lists runs on every request, so no restart is needed. Add the `SHAULA_DATA_TOKEN` secret (a read-only token) if `rachzy/shaula` is private. By hand: `make fang-train RUN_ID=... CONFIG=... SKIP_EVAL=1`.
+The manual **Train Fang model** workflow (Actions tab) downloads `data/store` (Parquet) from `rachzy/shaula`, unpacks it into the per-star CSVs with `shaula-data unpack` (the VPS needs `uv`), runs `fang train` in a one-off Fang container that writes into the served models volume, and checks the run is listed. Inputs: model name (empty = timestamp), bundled config name (free text, default `default`, e.g. `recipe-v5`), skip evaluation, the Shaula ref, and `fang_schema_ref` (default `main`). Fang lists runs on every request, so no restart is needed. Add the `SHAULA_DATA_TOKEN` secret (a read-only token) if `rachzy/shaula` is private. By hand: `make fang-train RUN_ID=... CONFIG=... SKIP_EVAL=1 FANG_SCHEMA_REF=main`.
+
+The workflow resolves the Fang schema ref to a commit in the run summary. Use that SHA to repeat the schema selection. The VPS mounts the YAML and Shaula's `data/targets/holdout_stars.csv` read-only, separately from the CSVs. Choose a Shaula revision containing both the store and manifest. Holdout exclusions apply to all training recipes.
+
+Deploy the updated Fang image before running this workflow. Metadata-only schema revisions can coexist. Changes to ordered features, labels, required fields or mission rules require a compatible runtime. The schema ref selects YAML only and does not install new Fang code.
 
 ## TLS and the edge proxy
 

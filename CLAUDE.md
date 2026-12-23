@@ -18,6 +18,7 @@ Nx monorepo (npm) with an Angular 22 zoneless app, `www`, in `apps/www`, and a G
 - Python apps use uv, driven through Nx `nx:run-commands`. There is no Nx Python plugin: `npx nx test shaula`, `npx nx lint fang`, `npx nx serve shaula`.
 - Each Python app has its own lockfile and virtualenv, and installs its library from the `main` branch of its git repo; `uv.lock` pins the commit, and `make bump-deps` relocks both to the latest.
 - The service packages are `shaula_service` and `fang_service`; the libraries they wrap are `shaula` and `fang`. Do not let the wrapper shadow the library name.
+- Shaula stores extracted feature data as Parquet in `data/store` (it no longer tracks `data/extracted`). Fang trains on per-star CSVs, so `make fang-data` fetches `data/store` from the Shaula repo (`SHAULA_REF`) and runs `shaula-data unpack` (via `uvx`, so `uv` must be installed) into `.data/training/extracted`. Neither service reads that storage at runtime; only the Fang training flow (`make fang-train`, the Train Fang model workflow) does.
 - Neither service holds job state, a queue or a cache. Those belong to `apps/api`.
 - Feature rows cross the wire as `google.protobuf.Struct` because the feature set is versioned by Fang's `schema.yaml`.
 - Every app has its own `apps/<app>/Dockerfile` (build context is the repo root) and a `docker-build` Nx target.

@@ -1,5 +1,8 @@
 .DEFAULT_GOAL := help
 
+# uv installs to ~/.local/bin, which a non-interactive ssh shell does not have on PATH.
+export PATH := $(HOME)/.local/bin:$(PATH)
+
 BIND       ?= 127.0.0.1
 WWW_PORT   ?= 8080
 SHAULA_PORT ?= 50051
@@ -87,18 +90,24 @@ fang-models: ## Point Fang at a model bundle directory and restart it (MODELS=/a
 
 SHAULA_REPO   ?= rachzy/shaula
 SHAULA_REF    ?= main
+FANG_SCHEMA_REF ?= main
 TRAIN_DATA    ?= .data/training/extracted
 
-fang-data: ## Download data/extracted from the Shaula repo into TRAIN_DATA (needs GITHUB_TOKEN if private)
-	@rm -rf "$(TRAIN_DATA)" && mkdir -p "$(TRAIN_DATA)"
-	curl -fsSL $(if $(GITHUB_TOKEN),-H "Authorization: Bearer $(GITHUB_TOKEN)") \
+fang-data: ## Fetch Shaula's data/store (Parquet) and unpack it into TRAIN_DATA as CSVs (needs uv; GITHUB_TOKEN if private)
+	@rm -rf "$(TRAIN_DATA)" "$(TRAIN_DATA).inputs" && mkdir -p "$(TRAIN_DATA)" "$(TRAIN_DATA).inputs"
+	@curl -fsSL $(if $(GITHUB_TOKEN),-H "Authorization: Bearer $(GITHUB_TOKEN)") \
 		"https://api.github.com/repos/$(SHAULA_REPO)/tarball/$(SHAULA_REF)" \
-		| tar -xz -C "$(TRAIN_DATA)" --strip-components=3 --wildcards '*/data/extracted/*'
-	@echo "$$(ls "$(TRAIN_DATA)" | wc -l) files in $(TRAIN_DATA)"
+		| tar -xz -C "$(TRAIN_DATA).inputs" --strip-components=2 --wildcards '*/data/store/*' '*/data/targets/holdout_stars.csv'
+	uvx --from "shaula[data] @ git+https://github.com/$(SHAULA_REPO)@$(SHAULA_REF)" \
+		shaula-data --store "$(TRAIN_DATA).inputs/store" --extracted "$(TRAIN_DATA)" unpack
+	@echo "$$(find "$(TRAIN_DATA)" -type f | wc -l) files in $(TRAIN_DATA)"
 
 fang-train: fang-data ## Train a Fang model into the served models volume (RUN_ID= CONFIG= SKIP_EVAL=1)
-	$(COMPOSE) run --rm --no-deps -v "$(abspath $(TRAIN_DATA)):/data:ro" fang \
+	curl -fsSL "https://raw.githubusercontent.com/rachzy/fang/$(FANG_SCHEMA_REF)/fang/resources/schema.yaml" -o "$(TRAIN_DATA).inputs/schema.yaml"
+	$(COMPOSE) run --rm --no-deps -v "$(abspath $(TRAIN_DATA)):/data:ro" \
+		-v "$(abspath $(TRAIN_DATA)).inputs:/inputs:ro" fang \
 		python -c 'from fang.cli import app; app()' train --data-dir /data --artifact-dir /var/lib/fang/models \
+		--schema /inputs/schema.yaml --holdout-manifest /inputs/targets/holdout_stars.csv \
 		$(if $(RUN_ID),--run-id "$(RUN_ID)") $(if $(CONFIG),--config-name "$(CONFIG)") \
 		$(if $(SKIP_EVAL),--skip-evaluation)
 
