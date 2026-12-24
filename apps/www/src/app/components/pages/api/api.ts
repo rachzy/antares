@@ -30,6 +30,18 @@ const ENDPOINTS = [
   },
   {
     method: 'POST',
+    path: '/uploads',
+    text: 'Validate a private FITS light curve',
+    service: 'Shaula',
+  },
+  {
+    method: 'POST',
+    path: '/uploads/remove',
+    text: 'Cancel or remove an uploaded file',
+    service: 'API',
+  },
+  {
+    method: 'POST',
     path: '/pipeline/extract',
     text: 'Extract features, from the cache or a new job',
     service: 'Shaula',

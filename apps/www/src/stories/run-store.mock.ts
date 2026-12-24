@@ -22,6 +22,7 @@ export function provideRun({ extract, score }: RunFixture): Provider[] {
       provide: RunStore,
       useValue: {
         star: signal(target),
+        upload: signal(null),
         extract: signal(extract),
         score: signal(score),
         downloadDone: signal(downloadDone),

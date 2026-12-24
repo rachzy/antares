@@ -1,3 +1,5 @@
+import { uploadedCurve } from '../../../../stories/fixtures';
+import { UploadClient } from '../../../api/upload-client';
 import { ApplicationRef, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -132,6 +134,7 @@ describe('Select', () => {
           provide: RunStore,
           useValue: {
             star: confirmed,
+            upload: signal(null),
             confirm,
             reset,
             startExtract,
@@ -637,6 +640,36 @@ describe('Select', () => {
     },
   );
 
+  it.each([true, false])(
+    'keeps the validated file only when replacement is approved (%s)',
+    async (replace) => {
+      const client = TestBed.inject(UploadClient);
+      const remove = vi
+        .spyOn(client, 'remove')
+        .mockImplementation(() => undefined);
+      client.pending = uploadedCurve;
+      confirmed.set(star);
+      extractStatus.set('running');
+      const page = await mount();
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      expect(confirm).not.toHaveBeenCalled();
+      dialogButton(
+        replace ? 'Replace and discard' : 'Keep current job',
+      )?.click();
+      await page.fixture.whenStable();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      if (replace) {
+        expect(confirm).toHaveBeenCalledWith(
+          uploadedCurve.target,
+          uploadedCurve,
+        );
+        expect(remove).not.toHaveBeenCalled();
+      } else {
+        expect(remove).toHaveBeenCalledWith(uploadedCurve.token);
+        expect(confirm).not.toHaveBeenCalled();
+      }
+    },
+  );
   it('keeps the running job when the replacement is declined', async () => {
     const page = await hit();
     extractStatus.set('running');
@@ -692,6 +725,18 @@ describe('Select', () => {
       expect(el.querySelector('an-manual-select')).not.toBeNull();
       expect(el.querySelector('input[role="combobox"]')).toBeNull();
       expect(button('Confirm star')).toBeUndefined();
+    });
+
+    it('ignores a manual lookup that finishes after switching to Upload', async () => {
+      const page = await openManual();
+      fill(page.el, 'select-name', 'Kepler-186');
+      await submit(page);
+      expect(lookup).toHaveBeenCalledWith('Kepler-186');
+      page.el.querySelector<HTMLButtonElement>('[data-mode=upload]')?.click();
+      located.set(star);
+      await page.fixture.whenStable();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(page.el.querySelector('an-upload-select')).not.toBeNull();
     });
 
     it('looks the name up through the API without the sky viewer', async () => {

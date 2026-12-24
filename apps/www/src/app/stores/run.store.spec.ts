@@ -1,3 +1,4 @@
+import { uploadedCurve } from '../../stories/fixtures';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
@@ -63,6 +64,7 @@ describe('RunStore', () => {
   const analyze = vi.fn();
   const reset = vi.fn();
   const snapshot = vi.fn();
+  const predict = vi.fn();
 
   const clearSub = () => {
     token.set(null);
@@ -96,7 +98,7 @@ describe('RunStore', () => {
     analyze.mockImplementation(start);
     TestBed.configureTestingModule({
       providers: [
-        { provide: ApiService, useValue: { snapshot } },
+        { provide: ApiService, useValue: { snapshot, predict } },
         {
           provide: PipelineStore,
           useValue: {
@@ -142,6 +144,24 @@ describe('RunStore', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.restoreAllMocks());
 
+  it('extracts by token, scores the same rows and restores the uploaded source', () => {
+    const store = setup();
+    store.confirm(star, uploadedCurve);
+    store.startExtract();
+    expect(extract).toHaveBeenCalledWith({ upload_token: uploadedCurve.token });
+    runJob('job', features);
+    predict.mockReturnValue(
+      of({ predictions: [{ score: 0.9 }], cached: false }),
+    );
+    store.startScore();
+    expect(analyze).not.toHaveBeenCalled();
+    expect(predict).toHaveBeenCalledWith({ features: features.features });
+    snapshot.mockReturnValue(of(view('done', { result: features })));
+    store.restore();
+    expect(store.upload()).toEqual(uploadedCurve);
+    expect(store.score().result?.predictions).toEqual([{ score: 0.9 }]);
+    expect(extract).toHaveBeenCalledTimes(1);
+  });
   it('starts at select with no star', () => {
     const store = setup();
     expect(store.star()).toBeNull();

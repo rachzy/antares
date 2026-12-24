@@ -15,6 +15,8 @@ import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { RunStore } from '../../../stores/run.store';
 import { StarInfoStore } from '../../../stores/star-info.store';
 import type { ManualLookup } from '../../containers/manual-select/manual-query';
+import { UploadClient, type UploadedCurve } from '../../../api/upload-client';
+import { UploadSelect } from '../../containers/upload-select/upload-select';
 import { ManualSelect } from '../../containers/manual-select/manual-select';
 import { SkyViewer } from '../../containers/sky-viewer/sky-viewer';
 import { type SelectMode, ModeSwitch } from '../../ui/mode-switch';
@@ -29,16 +31,18 @@ import { suggestKeplerStars } from '../select/kepler-suggestions';
     HlmAutocompleteImports,
     HlmButtonImports,
     ManualSelect,
+    UploadSelect,
     ModeSwitch,
   ],
   providers: [provideIcons({ lucideArrowRight, lucideSearch })],
   templateUrl: './welcome.html',
-  host: { class: 'relative block h-full min-h-[36rem] overflow-hidden' },
+  host: { class: 'relative flex min-h-full items-center justify-center py-4' },
 })
 export class Welcome {
   private readonly router = inject(Router);
   private readonly starInfo = inject(StarInfoStore);
   private readonly run = inject(RunStore);
+  private readonly uploads = inject(UploadClient);
   private entry: ManualLookup | null = null;
   private closedAt = 0;
   protected readonly locating = signal(false);
@@ -80,6 +84,30 @@ export class Welcome {
     });
   }
 
+  protected switchMode(mode: SelectMode) {
+    if (mode === 'upload') {
+      this.locating.set(false);
+      this.entry = null;
+    }
+    this.mode.set(mode);
+  }
+
+  protected async uploaded(curve: UploadedCurve) {
+    const busy = [this.run.extract(), this.run.score()].some(
+      (s) => s.status === 'running',
+    );
+    if (busy) this.uploads.pending = curve;
+    else this.run.confirm(curve.target, curve);
+    let navigated = false;
+    try {
+      navigated = await this.router.navigate(['/select']);
+    } finally {
+      if (!navigated && this.uploads.pending === curve) {
+        this.uploads.pending = null;
+        this.uploads.remove(curve.token);
+      }
+    }
+  }
   protected setSuggestionsState(state: string): void {
     if (state !== 'open') this.closedAt = Date.now();
     this.suggestionsOpen.set(state === 'open');

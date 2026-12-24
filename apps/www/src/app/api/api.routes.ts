@@ -1,4 +1,6 @@
 export const API_ROUTES = {
+  upload: '/uploads',
+  removeUpload: '/uploads/remove',
   health: '/healthz',
   resolveTarget: '/targets/resolve',
   starInfo: '/targets/info',

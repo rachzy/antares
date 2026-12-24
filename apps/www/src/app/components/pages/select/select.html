@@ -28,15 +28,28 @@
       >View on SIMBAD</a
     >
     <div class="flex-1"></div>
-    <label for="download-all" class="flex items-center gap-2 text-sm">
-      <hlm-checkbox
-        inputId="download-all"
-        [checked]="downloadAll()"
-        (checkedChange)="downloadAll.set($event)"
+    @if (upload(); as file) {
+      <an-upload-summary
+        [curve]="file"
+        [busy]="busy()"
+        (remove)="removeFile()"
       />
-      Download all data points
-    </label>
-    <button hlmBtn type="button" [disabled]="resolving()" (click)="extract()">
+    } @else {
+      <label for="download-all" class="flex items-center gap-2 text-sm">
+        <hlm-checkbox
+          inputId="download-all"
+          [checked]="downloadAll()"
+          (checkedChange)="downloadAll.set($event)"
+        />
+        Download all data points
+      </label>
+    }
+    <button
+      hlmBtn
+      type="button"
+      [disabled]="resolving() || (!!upload() && busy())"
+      (click)="extract()"
+    >
       @if (resolving()) {
         <ng-icon data-spinner name="lucideLoader2" class="animate-spin" />
       }
@@ -49,7 +62,7 @@
 }
 <div class="flex min-h-64 min-w-0 flex-1 flex-col gap-2">
   <div class="flex flex-wrap items-center gap-2">
-    <an-mode-switch [(mode)]="mode" />
+    <an-mode-switch [mode]="mode()" (modeChange)="switchMode($event)" />
     @if (mode() === 'aladin') {
       <form
         class="flex max-w-md min-w-56 flex-1 items-center gap-1.5"
@@ -100,7 +113,11 @@
       </form>
     } @else {
       <p class="text-muted-foreground text-sm">
-        Enter a name or coordinates. The sky viewer centers on the result.
+        @if (mode() === 'upload') {
+          Use your own light curve. The sky viewer centers on its star.
+        } @else {
+          Enter a name or coordinates. The sky viewer centers on the result.
+        }
       </p>
     }
   </div>
@@ -126,6 +143,17 @@
             Zoom in until a single star sits inside the ring.
           </p>
         }
+      </div>
+    } @else if (mode() === 'upload') {
+      <div
+        class="bg-background/60 absolute inset-0 grid grid-cols-1 place-items-center overflow-y-auto p-3"
+      >
+        <section
+          aria-label="Upload a light curve"
+          class="bg-card/90 border-border flex w-[min(27.5rem,100%)] min-w-0 flex-col gap-4 rounded-2xl border p-6 shadow-xl backdrop-blur-md"
+        >
+          <an-upload-select (ready)="uploaded($event)" />
+        </section>
       </div>
     } @else {
       <div

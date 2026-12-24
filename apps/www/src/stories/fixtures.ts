@@ -173,3 +173,15 @@ export const events = {
   process: processEvents,
   predict: predictEvents,
 };
+
+export const uploadedCurve = {
+  target,
+  token: 'fixture-upload',
+  name: 'kplr011446443-2010174085026_llc.fits',
+  size: 500000,
+  mission: 'Kepler' as const,
+  observation: 'quarter 5',
+  span_days: 94.7,
+  points: 4634,
+  expires_at: '2099-01-01T00:00:00Z',
+};
