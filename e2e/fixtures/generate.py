@@ -33,3 +33,18 @@ write_curve("kepler_llc.fits", kepler)
 write_curve("tess_lc.fits", {"TELESCOP": "TESS", "TICID": 87654321, "SECTOR": 12})
 write_curve("pixels.fits", kepler, pixels=True)
 write_curve("missing-star.fits", {"TELESCOP": "TESS"})
+
+
+# Model one ground-based night on a TIC target without claiming a TESS observation.
+primary = fits.PrimaryHDU()
+primary.header.update(TELESCOP="Ground", TICID=87654321, RA_OBJ=122.5, DEC_OBJ=-22.25)
+hours = np.linspace(-2, 2, 76)
+relative_flux = 1 - 0.01 * np.exp(-0.5 * (hours / 0.4) ** 2)
+night = fits.BinTableHDU.from_columns(
+    [
+        fits.Column(name="TIME", format="D", unit="d", array=2460000 + hours / 24),
+        fits.Column(name="FLUX", format="D", unit="relative", array=relative_flux),
+    ],
+    name="LIGHTCURVE",
+)
+fits.HDUList([primary, night]).writeto(directory / "varastro-night.fits", overwrite=True)

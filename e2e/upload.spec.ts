@@ -138,3 +138,16 @@ test('Select keeps the sky in place across selection modes', async ({
     }
   }
 });
+
+test('a VarAstro-style single night fails coverage even with over 50 samples', async ({
+  page,
+}) => {
+  await openUpload(page, '/select');
+  await choose(page, 'varastro-night.fits');
+  await expect(page.getByText(/failed check 4 of 5/)).toBeVisible();
+  await expect(page.getByText(/at least 50 usable points/)).toBeVisible();
+  await expect(page.locator('an-upload-summary')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Choose another file' }),
+  ).toBeVisible();
+});

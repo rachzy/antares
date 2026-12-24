@@ -55,7 +55,7 @@ export const uploadErrors: Record<string, string> = {
   columns:
     'The time or flux column could not be read. Choose a light curve with time in days and numeric flux.',
   coverage:
-    'There isn’t enough usable data to search for transits. Choose a longer light curve with at least 50 usable points.',
+    'The transit search needs at least 50 usable points and enough time to find repeated dips. Choose a longer Kepler, K2 or TESS light curve.',
   identity:
     'It doesn’t say which star it shows or which mission observed it. Upload the original file from MAST, or find the star in Aladin.',
 };
