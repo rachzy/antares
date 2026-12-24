@@ -1,0 +1,120 @@
+import { expect, test, type Page } from '@playwright/test';
+import { join } from 'node:path';
+
+const fixture = (name: string) => join(__dirname, 'fixtures', name);
+const api = 'http://127.0.0.1:52442';
+
+test.beforeEach(async ({ page, baseURL }) => {
+  // Keep the real upload, validation, job and subscription paths local.
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === baseURL && url.pathname === '/config.js') {
+      return route.fulfill({
+        contentType: 'application/javascript',
+        body: 'window.ANTARES_CONFIG = ' + JSON.stringify({ apiBaseUrl: api }),
+      });
+    }
+    if (url.origin === api && url.pathname === '/targets/info')
+      return route.fulfill({ status: 404 });
+    if (url.origin === baseURL || url.origin === api) return route.continue();
+    return route.abort();
+  });
+});
+
+async function openUpload(page: Page, path: string) {
+  await page.goto(path);
+  await page.getByRole('button', { name: 'Upload', exact: true }).click();
+}
+
+async function choose(page: Page, name: string, button = 'Choose file') {
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: button }).click();
+  await (await picker).setFiles(fixture(name));
+}
+
+test('Home validates the chosen file before opening Select and extracts its transit', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 610 });
+  await openUpload(page, '/');
+  await choose(page, 'kepler_llc.fits');
+  await expect(page.getByText('Validating your file')).toBeVisible();
+  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/select');
+  await expect(
+    page.getByRole('heading', { name: 'KIC 12345678' }),
+  ).toBeVisible();
+  const summary = page.locator('an-upload-summary');
+  await expect(summary).toContainText('kepler_llc.fits');
+  await expect(summary).toContainText('Kepler, quarter 6');
+  await expect(summary).toContainText('1,440');
+  await expect(page.getByText('Download all data points')).toHaveCount(0);
+
+  const extract = page.waitForRequest(api + '/pipeline/extract');
+  await page
+    .getByRole('button', { name: 'Extract lightcurve features' })
+    .click();
+  expect((await extract).postDataJSON()).toEqual({
+    upload_token: expect.any(String),
+  });
+  await page.getByRole('link', { name: 'Continue to processing' }).click();
+  const table = page.locator('an-features-preview table');
+  const candidate = table.locator('tbody tr').first();
+  await expect(candidate).toBeVisible({ timeout: 45_000 });
+  const columns = await table.locator('th').allTextContents();
+  const period = columns.findIndex((name) => name.trim() === 'period_days');
+  expect(period).toBeGreaterThanOrEqual(0);
+  const days = await candidate.locator('td').nth(period).innerText();
+  expect(Number(days)).toBeCloseTo(3, 1);
+});
+
+test('Select cancels validation and returns to the drop zone', async ({
+  page,
+}) => {
+  await openUpload(page, '/select');
+  await choose(page, 'tess_lc.fits');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('Drop a .fits file here')).toBeVisible();
+  await expect(page.locator('an-upload-summary')).toHaveCount(0);
+});
+
+test('Select rejects multiple files, accepts a dropped TESS curve and removes it', async ({
+  page,
+}) => {
+  await openUpload(page, '/select');
+  const zone = page.getByText('Drop a .fits file here');
+  await zone.drop({
+    files: [fixture('kepler_llc.fits'), fixture('tess_lc.fits')],
+  });
+  await expect(page.getByText('Choose one file at a time.')).toBeVisible();
+  await zone.drop({ files: fixture('tess_lc.fits') });
+  await expect(
+    page.getByRole('heading', { name: 'TIC 87654321' }),
+  ).toBeVisible();
+  const summary = page.locator('an-upload-summary');
+  await expect(summary).toContainText('tess_lc.fits');
+  await expect(summary).toContainText('TESS, sector 12');
+  const revoked = page.waitForResponse(api + '/uploads/remove');
+  await page.getByRole('button', { name: 'Remove file' }).click();
+  expect((await revoked).status()).toBe(204);
+  await expect(zone).toBeVisible();
+  await expect(summary).toHaveCount(0);
+});
+
+test('Home stays put after a pixel file or a missing identity and allows another choice', async ({
+  page,
+}) => {
+  await openUpload(page, '/');
+  await page
+    .getByText('Drop a .fits file here')
+    .drop({ files: fixture('pixels.fits') });
+  await expect(page.getByText(/target pixel file/)).toBeVisible();
+  await expect(page.getByText(/failed check 2 of 5/)).toBeVisible();
+  await expect(page).toHaveURL('/');
+  await choose(page, 'missing-star.fits', 'Choose another file');
+  await expect(page.getByText(/failed check 5 of 5/)).toBeVisible();
+  await expect(page).toHaveURL('/');
+  await choose(page, 'tess_lc.fits', 'Choose another file');
+  await expect(page).toHaveURL('/select');
+  await expect(page.locator('an-upload-summary')).toContainText('tess_lc.fits');
+});
