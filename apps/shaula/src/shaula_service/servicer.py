@@ -13,6 +13,7 @@ from shaula import __version__ as library_version
 from shaula.api import ProgressEvent, TargetNotFound, extract, resolve
 
 from .convert import to_struct
+from .uploads import process
 
 SERVICE_VERSION = "0.0.1a0"
 
@@ -87,6 +88,12 @@ def _status_for(error: Exception) -> tuple[grpc.StatusCode, str]:
 
 
 class ShaulaServicer(shaula_pb2_grpc.ShaulaServicer):
+    def ValidateFits(self, request_iterator, context):
+        yield from process(request_iterator, context, "validate")
+
+    def ExtractFits(self, request_iterator, context):
+        yield from process(request_iterator, context, "extract")
+
     def GetVersion(self, request, context):
         return shaula_pb2.GetVersionResponse(
             library_version=library_version,
