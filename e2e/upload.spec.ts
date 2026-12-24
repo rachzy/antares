@@ -39,6 +39,7 @@ test('Home validates the chosen file before opening Select and extracts its tran
   await openUpload(page, '/');
   await choose(page, 'kepler_llc.fits');
   await expect(page.getByText('Validating your file')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeInViewport();
   await expect(page).toHaveURL('/');
   await expect(page).toHaveURL('/select');
   await expect(
@@ -113,6 +114,9 @@ test('Home stays put after a pixel file or a missing identity and allows another
     .drop({ files: fixture('pixels.fits') });
   await expect(page.getByText(/target pixel file/)).toBeVisible();
   await expect(page.getByText(/failed check 2 of 5/)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Choose another file' }),
+  ).toBeInViewport();
   await expect(page).toHaveURL('/');
   await choose(page, 'missing-star.fits', 'Choose another file');
   await expect(page.getByText(/failed check 5 of 5/)).toBeVisible();
@@ -154,3 +158,40 @@ test('a VarAstro-style single night fails coverage even with over 50 samples', a
     page.getByRole('button', { name: 'Choose another file' }),
   ).toBeVisible();
 });
+
+for (const path of ['/', '/select']) {
+  test(
+    path + ' keeps the card and tabs fixed across selection modes',
+    async ({ page }) => {
+      await page.goto(path);
+      const tabs = page.locator('an-mode-switch');
+      const card = page.locator(
+        path === '/' ? 'an-welcome > section' : 'an-select section[aria-label]',
+      );
+      await expect(tabs).toBeVisible();
+      for (const width of [390, 652, 900, 1440]) {
+        await page.setViewportSize({
+          width,
+          height: width === 390 ? 610 : 900,
+        });
+        const tabBounds = await tabs.boundingBox();
+        let cardBounds;
+        for (const mode of ['aladin', 'manual', 'upload', 'aladin']) {
+          const button = tabs.locator('[data-mode=' + mode + ']');
+          await button.click();
+          await expect(button).toHaveAttribute('aria-pressed', 'true');
+          const label = width + 'px ' + mode;
+          expect
+            .soft(await tabs.boundingBox(), label + ' tabs')
+            .toEqual(tabBounds);
+          if (path === '/select' && mode === 'aladin') continue;
+          await expect(card).toBeVisible();
+          cardBounds ??= await card.boundingBox();
+          expect
+            .soft(await card.boundingBox(), label + ' card')
+            .toEqual(cardBounds);
+        }
+      }
+    },
+  );
+}

@@ -151,36 +151,33 @@
           </p>
         }
       </div>
-    } @else if (mode() === 'upload') {
+    } @else {
       <div
         class="bg-background/60 absolute inset-0 grid grid-cols-1 place-items-center overflow-y-auto p-3"
       >
         <section
-          aria-label="Upload a light curve"
-          class="bg-card/90 border-border flex w-[min(27.5rem,100%)] min-w-0 flex-col gap-4 rounded-2xl border p-6 shadow-xl backdrop-blur-md"
+          [attr.aria-label]="
+            mode() === 'upload'
+              ? 'Upload a light curve'
+              : 'Enter a star manually'
+          "
+          class="bg-card/90 border-border flex h-96 w-[min(27.5rem,100%)] min-w-0 flex-col gap-4 overflow-y-auto rounded-2xl border p-6 shadow-xl backdrop-blur-md @min-[30rem]:h-[21rem]"
         >
-          <an-upload-select (ready)="uploaded($event)" />
-        </section>
-      </div>
-    } @else {
-      <div
-        class="bg-background/60 absolute inset-0 grid place-items-center overflow-y-auto p-3"
-      >
-        <section
-          aria-label="Enter a star manually"
-          class="bg-card/90 border-border flex w-[min(27.5rem,100%)] flex-col gap-4 rounded-2xl border p-6 shadow-xl backdrop-blur-md"
-        >
-          <div>
-            <h2 class="font-serif text-2xl font-semibold">Enter a star</h2>
-            <p class="text-muted-foreground text-sm">
-              Use a name or catalog ID, or the position.
-            </p>
-          </div>
-          <an-manual-select
-            idPrefix="select"
-            [loading]="locating()"
-            (lookup)="lookup($event)"
-          />
+          @if (mode() === 'upload') {
+            <an-upload-select (ready)="uploaded($event)" />
+          } @else {
+            <div>
+              <h2 class="font-serif text-2xl font-semibold">Enter a star</h2>
+              <p class="text-muted-foreground text-sm">
+                Use a name or catalog ID, or the position.
+              </p>
+            </div>
+            <an-manual-select
+              idPrefix="select"
+              [loading]="locating()"
+              (lookup)="lookup($event)"
+            />
+          }
         </section>
       </div>
     }
