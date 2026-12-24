@@ -118,3 +118,23 @@ test('Home stays put after a pixel file or a missing identity and allows another
   await expect(page).toHaveURL('/select');
   await expect(page.locator('an-upload-summary')).toContainText('tess_lc.fits');
 });
+
+test('Select keeps the sky in place across selection modes', async ({
+  page,
+}) => {
+  await page.goto('/select');
+  const sky = page.locator('an-sky-viewer');
+  await expect(sky).toBeVisible();
+  for (const width of [390, 768, 900, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bounds = await sky.boundingBox();
+    for (const mode of ['manual', 'upload', 'aladin']) {
+      const button = page.locator('[data-mode=' + mode + ']');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      expect
+        .soft(await sky.boundingBox(), width + 'px ' + mode)
+        .toEqual(bounds);
+    }
+  }
+});
