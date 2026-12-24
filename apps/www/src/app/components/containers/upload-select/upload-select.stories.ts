@@ -33,6 +33,19 @@ export const Empty = panel({ phase: 'empty' });
 export const DragOver = panel({ phase: 'drag' });
 export const Uploading = panel(uploading);
 export const Validating = panel(validating);
+export const Opening = panel({ ...file, phase: 'opening', step: 5 });
+export const InvalidFits = panel({
+  ...file,
+  phase: 'rejected',
+  step: 1,
+  error: uploadErrors['fits'],
+});
+export const UnreadableColumns = panel({
+  ...file,
+  phase: 'rejected',
+  step: 3,
+  error: uploadErrors['columns'],
+});
 export const WrongType = panel({
   phase: 'empty',
   error: 'kepler-1.csv is not a FITS file. Choose a file ending in .fits.',

@@ -25,6 +25,7 @@ import { UploadClient, type UploadedCurve } from '../../../api/upload-client';
 import {
   UploadSelect,
   UploadSummaryView,
+  UploadSession,
 } from '../../containers/upload-select/upload-select';
 import { ManualSelect } from '../../containers/manual-select/manual-select';
 import { SkyViewer } from '../../containers/sky-viewer/sky-viewer';
@@ -52,13 +53,14 @@ export const KEPLER_ZOOM_FOV_DEG = 0.02;
     HlmAutocompleteImports,
     HlmAlertDialogImports,
   ],
-  providers: [provideIcons({ lucideLoader2, lucideSearch })],
+  providers: [UploadSession, provideIcons({ lucideLoader2, lucideSearch })],
   templateUrl: './select.html',
   host: { class: 'flex min-h-0 flex-1 flex-col gap-3 md:flex-row' },
 })
 export class Select {
   private readonly targets = inject(TargetStore);
   private readonly run = inject(RunStore);
+  protected readonly uploadSession = inject(UploadSession);
   private readonly uploads = inject(UploadClient);
   protected readonly starInfo = inject(StarInfoStore);
   private readonly router = inject(Router);

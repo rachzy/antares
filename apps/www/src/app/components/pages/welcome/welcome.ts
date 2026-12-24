@@ -16,7 +16,10 @@ import { RunStore } from '../../../stores/run.store';
 import { StarInfoStore } from '../../../stores/star-info.store';
 import type { ManualLookup } from '../../containers/manual-select/manual-query';
 import { UploadClient, type UploadedCurve } from '../../../api/upload-client';
-import { UploadSelect } from '../../containers/upload-select/upload-select';
+import {
+  UploadSelect,
+  UploadSession,
+} from '../../containers/upload-select/upload-select';
 import { ManualSelect } from '../../containers/manual-select/manual-select';
 import { SkyViewer } from '../../containers/sky-viewer/sky-viewer';
 import { type SelectMode, ModeSwitch } from '../../ui/mode-switch';
@@ -34,7 +37,7 @@ import { suggestKeplerStars } from '../select/kepler-suggestions';
     UploadSelect,
     ModeSwitch,
   ],
-  providers: [provideIcons({ lucideArrowRight, lucideSearch })],
+  providers: [UploadSession, provideIcons({ lucideArrowRight, lucideSearch })],
   templateUrl: './welcome.html',
   host: { class: 'relative flex min-h-full items-center justify-center py-4' },
 })
@@ -42,6 +45,7 @@ export class Welcome {
   private readonly router = inject(Router);
   private readonly starInfo = inject(StarInfoStore);
   private readonly run = inject(RunStore);
+  protected readonly uploadSession = inject(UploadSession);
   private readonly uploads = inject(UploadClient);
   private entry: ManualLookup | null = null;
   private closedAt = 0;
@@ -102,6 +106,7 @@ export class Welcome {
     try {
       navigated = await this.router.navigate(['/select']);
     } finally {
+      if (!navigated) this.uploadSession.cancel();
       if (!navigated && this.uploads.pending === curve) {
         this.uploads.pending = null;
         this.uploads.remove(curve.token);

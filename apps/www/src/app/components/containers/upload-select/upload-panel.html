@@ -2,7 +2,8 @@
 @let empty = s.phase === 'empty' || s.phase === 'drag';
 @let failed = s.phase === 'failed';
 @let rejected = s.phase === 'rejected';
-@let validating = s.phase === 'validating';
+@let opening = s.phase === 'opening';
+@let validating = s.phase === 'validating' || opening;
 <input
   #picker
   type="file"
@@ -17,23 +18,33 @@
         home() ? 'text-sm font-medium' : 'font-serif text-2xl font-semibold'
       "
     >
-      {{
-        empty
-          ? 'Upload a light curve'
-          : failed
-            ? 'Upload interrupted'
-            : rejected
-              ? 'This file can’t be used'
-              : validating
-                ? 'Validating your file'
-                : 'Uploading your file'
-      }}
+      @if (opening) {
+        <ng-icon
+          name="lucideLoader2"
+          class="animate-spin align-middle motion-reduce:animate-none"
+        />
+        Opening star…
+      } @else {
+        {{
+          empty
+            ? 'Upload a light curve'
+            : failed
+              ? 'Upload interrupted'
+              : rejected
+                ? 'This file can’t be used'
+                : validating
+                  ? 'Validating your file'
+                  : 'Uploading your file'
+        }}
+      }
     </h2>
     <p class="text-muted-foreground text-sm">
       @if (empty) {
         Use a Kepler, K2 or TESS light curve you already have.
       } @else if (failed || rejected) {
         {{ s.error }}
+      } @else if (opening) {
+        All five checks passed.
       } @else if (validating) {
         {{
           home()
@@ -128,9 +139,9 @@
   }
   @if (s.step; as step) {
     <ul aria-live="polite" class="flex flex-col gap-2.5 text-sm">
-      @for (check of checks; track check; let i = $index) {
-        @let passed = i + 1 < step;
-        @let current = i + 1 === step;
+      @for (check of checks; track check.label; let i = $index) {
+        @let passed = opening || i + 1 < step;
+        @let current = !opening && i + 1 === step;
         <li class="text-muted-foreground flex items-center gap-2.5">
           <ng-icon
             size="16"
@@ -151,10 +162,23 @@
                 : ''
             "
           />
+          @if (current && rejected) {
+            <button
+              type="button"
+              class="text-foreground hover:text-primary inline-flex size-6 shrink-0 items-center justify-center rounded-full focus-visible:ring-2"
+              [attr.aria-label]="'Help for ' + check.label"
+              [hlmTooltip]="check.help"
+              [showDelay]="100"
+              #hint
+              (click)="hint.focus()"
+            >
+              <ng-icon name="lucideCircleHelp" size="16" />
+            </button>
+          }
           <span
             class="flex-1"
             [class]="current ? 'font-medium text-foreground' : ''"
-            >{{ check }}</span
+            >{{ check.label }}</span
           >
           <span class="text-xs">{{
             passed
@@ -171,23 +195,30 @@
       }
     </ul>
   }
-  <div class="bg-card sticky bottom-0 flex flex-wrap justify-end gap-2 py-1">
-    @if (failed || rejected) {
-      <button
-        hlmBtn
-        type="button"
-        [variant]="failed ? 'outline' : 'default'"
-        (click)="picker.click()"
-      >
-        Choose another file
-      </button>
-      @if (failed) {
-        <button hlmBtn type="button" (click)="retry.emit()">Try again</button>
+  @if (!opening) {
+    <div class="bg-card sticky bottom-0 flex flex-wrap justify-end gap-2 py-1">
+      @if (failed || rejected) {
+        <button
+          hlmBtn
+          type="button"
+          [variant]="failed ? 'outline' : 'default'"
+          (click)="picker.click()"
+        >
+          Choose another file
+        </button>
+        @if (failed) {
+          <button hlmBtn type="button" (click)="retry.emit()">Try again</button>
+        }
+      } @else {
+        <button
+          hlmBtn
+          variant="outline"
+          type="button"
+          (click)="cancelled.emit()"
+        >
+          Cancel
+        </button>
       }
-    } @else {
-      <button hlmBtn variant="outline" type="button" (click)="cancelled.emit()">
-        Cancel
-      </button>
-    }
-  </div>
+    </div>
+  }
 }

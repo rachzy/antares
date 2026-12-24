@@ -153,6 +153,15 @@ test('a VarAstro-style single night fails coverage even with over 50 samples', a
   await choose(page, 'varastro-night.fits');
   await expect(page.getByText(/failed check 4 of 5/)).toBeVisible();
   await expect(page.getByText(/at least 50 usable points/)).toBeVisible();
+  const hint = page.getByRole('button', {
+    name: 'Help for Enough data to search for transits',
+  });
+  await hint.hover();
+  await expect(page.getByRole('tooltip')).toContainText('1.5 days');
+  await page.locator('[data-mode=aladin]').click();
+  await page.locator('[data-mode=upload]').click();
+  await hint.focus();
+  await expect(page.getByRole('tooltip')).toContainText('TESS');
   await expect(page.locator('an-upload-summary')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Choose another file' }),
@@ -192,6 +201,44 @@ for (const path of ['/', '/select']) {
             .toEqual(cardBounds);
         }
       }
+    },
+  );
+}
+
+for (const path of ['/', '/select']) {
+  test(
+    path + ' keeps one validation running when switching modes',
+    async ({ page }) => {
+      await openUpload(page, path);
+      let sends = 0;
+      page.on('request', (req) => {
+        if (req.url() === api + '/uploads' && req.method() === 'POST') sends++;
+      });
+      const card = page.locator(
+        path === '/' ? 'an-welcome > section' : 'an-select section[aria-label]',
+      );
+      const before = await card.boundingBox();
+      const body =
+        path === '/' ? page.locator('an-welcome > section > div').last() : card;
+      await choose(page, 'tess_lc.fits');
+      await expect(page.getByText('Validating your file')).toBeVisible();
+      expect((await card.boundingBox())!.height).toBeGreaterThan(
+        before!.height,
+      );
+      expect(
+        await body.evaluate((el) => el.scrollHeight - el.clientHeight),
+      ).toBeLessThanOrEqual(1);
+      await page.locator('[data-mode=manual]').click();
+      await expect(page.locator('an-manual-select')).toBeVisible();
+      expect(await card.boundingBox()).toEqual(before);
+      await page.locator('[data-mode=upload]').click();
+      await expect(page.getByText('tess_lc.fits')).toBeVisible({
+        timeout: 3000,
+      });
+      await expect(
+        page.getByRole('heading', { name: 'TIC 87654321' }),
+      ).toBeVisible({ timeout: 8000 });
+      expect(sends).toBe(1);
     },
   );
 }

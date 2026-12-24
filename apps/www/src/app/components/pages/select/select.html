@@ -161,7 +161,12 @@
               ? 'Upload a light curve'
               : 'Enter a star manually'
           "
-          class="bg-card/90 border-border flex h-96 w-[min(27.5rem,100%)] min-w-0 flex-col gap-4 overflow-y-auto rounded-2xl border p-6 shadow-xl backdrop-blur-md @min-[30rem]:h-[21rem]"
+          class="bg-card/90 border-border flex w-[min(27.5rem,100%)] min-w-0 flex-col gap-4 rounded-2xl border p-6 shadow-xl backdrop-blur-md"
+          [class]="
+            mode() === 'upload' && uploadSession.expanded()
+              ? 'min-h-96 @min-[30rem]:min-h-[21rem]'
+              : 'h-96 overflow-y-auto @min-[30rem]:h-[21rem]'
+          "
         >
           @if (mode() === 'upload') {
             <an-upload-select (ready)="uploaded($event)" />
