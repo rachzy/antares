@@ -47,13 +47,18 @@
     <button
       hlmBtn
       type="button"
+      class="h-auto min-h-8 whitespace-normal"
       [disabled]="resolving() || (!!upload() && busy())"
       (click)="extract()"
     >
       @if (resolving()) {
         <ng-icon data-spinner name="lucideLoader2" class="animate-spin" />
       }
-      Extract lightcurve features
+      {{
+        upload()
+          ? 'Extract lightcurve features from file'
+          : 'Extract lightcurve features'
+      }}
     </button>
     @if (extractError(); as message) {
       <p role="alert" class="text-destructive text-sm">{{ message }}</p>

@@ -52,7 +52,10 @@ test('Home validates the chosen file before opening Select and extracts its tran
 
   const extract = page.waitForRequest(api + '/pipeline/extract');
   await page
-    .getByRole('button', { name: 'Extract lightcurve features' })
+    .getByRole('button', {
+      name: 'Extract lightcurve features from file',
+      exact: true,
+    })
     .click();
   expect((await extract).postDataJSON()).toEqual({
     upload_token: expect.any(String),

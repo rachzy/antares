@@ -207,7 +207,9 @@ describe('Select', () => {
     confirmed.set(star);
     const { el, button } = await mount();
     expect(el.querySelector('h2')?.textContent).toContain('Kepler-1 b');
-    expect(button('Extract lightcurve features')).toBeTruthy();
+    expect(button('Extract lightcurve features')?.textContent?.trim()).toBe(
+      'Extract lightcurve features',
+    );
     expect(confirm).not.toHaveBeenCalled();
   });
 
