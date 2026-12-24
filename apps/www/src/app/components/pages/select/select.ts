@@ -60,7 +60,6 @@ export const KEPLER_ZOOM_FOV_DEG = 0.02;
 export class Select {
   private readonly targets = inject(TargetStore);
   private readonly run = inject(RunStore);
-  protected readonly uploadSession = inject(UploadSession);
   private readonly uploads = inject(UploadClient);
   protected readonly starInfo = inject(StarInfoStore);
   private readonly router = inject(Router);

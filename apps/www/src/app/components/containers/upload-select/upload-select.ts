@@ -141,10 +141,6 @@ export class UploadSession {
   private file?: File;
   readonly pending = signal<UploadedCurve | null>(null);
   readonly state = signal<UploadState>({ phase: 'empty' });
-  readonly expanded = computed(() => {
-    const phase = this.state().phase;
-    return phase === 'validating' || phase === 'opening';
-  });
   constructor() {
     inject(DestroyRef).onDestroy(() => this.cancel());
   }

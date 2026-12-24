@@ -114,6 +114,11 @@ test('Home stays put after a pixel file or a missing identity and allows another
     .drop({ files: fixture('pixels.fits') });
   await expect(page.getByText(/target pixel file/)).toBeVisible();
   await expect(page.getByText(/failed check 2 of 5/)).toBeVisible();
+  const body = page.locator('an-welcome > section > div').last();
+  await expect(body).toHaveCSS('overflow-y', 'visible');
+  expect(
+    await body.evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).toBeLessThanOrEqual(1);
   await expect(
     page.getByRole('button', { name: 'Choose another file' }),
   ).toBeInViewport();
@@ -156,7 +161,21 @@ test('a VarAstro-style single night fails coverage even with over 50 samples', a
   const hint = page.getByRole('button', {
     name: 'Help for Enough data to search for transits',
   });
+  const card = page.locator('an-select section[aria-label]');
+  await expect(card).toHaveCSS('overflow-y', 'visible');
+  expect(
+    await card.evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).toBeLessThanOrEqual(1);
+  const row = page.getByRole('listitem').filter({ has: hint });
+  const muted = await row.evaluate((el) => getComputedStyle(el).color);
+  const label = await row
+    .getByText('Enough data to search for transits', { exact: true })
+    .boundingBox();
+  const icon = await hint.boundingBox();
+  expect(icon!.x).toBeGreaterThanOrEqual(label!.x + label!.width - 1);
+  await expect(hint).toHaveCSS('color', muted);
   await hint.hover();
+  await expect(hint).toHaveCSS('color', muted);
   await expect(page.getByRole('tooltip')).toContainText('1.5 days');
   await page.locator('[data-mode=aladin]').click();
   await page.locator('[data-mode=upload]').click();

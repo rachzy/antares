@@ -162,24 +162,24 @@
                 : ''
             "
           />
-          @if (current && rejected) {
-            <button
-              type="button"
-              class="text-foreground hover:text-primary inline-flex size-6 shrink-0 items-center justify-center rounded-full focus-visible:ring-2"
-              [attr.aria-label]="'Help for ' + check.label"
-              [hlmTooltip]="check.help"
-              [showDelay]="100"
-              #hint
-              (click)="hint.focus()"
-            >
-              <ng-icon name="lucideCircleHelp" size="16" />
-            </button>
-          }
-          <span
-            class="flex-1"
-            [class]="current ? 'font-medium text-foreground' : ''"
-            >{{ check.label }}</span
-          >
+          <span class="min-w-0 flex-1">
+            <span [class]="current ? 'font-medium text-foreground' : ''">{{
+              check.label
+            }}</span>
+            @if (current && rejected) {
+              <button
+                type="button"
+                class="text-muted-foreground inline-flex size-6 items-center justify-center rounded-full align-middle focus-visible:ring-2"
+                [attr.aria-label]="'Help for ' + check.label"
+                [hlmTooltip]="check.help"
+                [showDelay]="100"
+                #hint
+                (click)="hint.focus()"
+              >
+                <ng-icon name="lucideCircleHelp" size="16" />
+              </button>
+            }
+          </span>
           <span class="text-xs">{{
             passed
               ? 'Passed'

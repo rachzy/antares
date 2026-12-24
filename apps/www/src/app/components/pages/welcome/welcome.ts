@@ -45,7 +45,7 @@ export class Welcome {
   private readonly router = inject(Router);
   private readonly starInfo = inject(StarInfoStore);
   private readonly run = inject(RunStore);
-  protected readonly uploadSession = inject(UploadSession);
+  private readonly uploadSession = inject(UploadSession);
   private readonly uploads = inject(UploadClient);
   private entry: ManualLookup | null = null;
   private closedAt = 0;
