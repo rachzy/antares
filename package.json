@@ -28,7 +28,8 @@
     "format": "nx format:write && nx run-many -t format -p shaula fang",
     "format:check": "nx format:check && nx run-many -t format-check -p shaula fang",
     "test": "nx run-many -t test -p www api shaula fang",
-    "ci": "npm run lint && npm run format:check && npm run test && npm run build"
+    "ci": "npm run lint && npm run format:check && npm run test && npm run build",
+    "test:e2e": "nx run-many -t build -p api www --configuration=development && playwright test"
   },
   "private": true,
   "devDependencies": {
@@ -52,6 +53,7 @@
     "@nx/vitest": "23.3.1",
     "@nx/web": "23.3.1",
     "@oxc-project/runtime": "^0.115.0",
+    "@playwright/test": "^1.66.1",
     "@schematics/angular": "~22.2.0",
     "@spartan-ng/cli": "^1.4.1",
     "@storybook/angular": "^10.6.6",

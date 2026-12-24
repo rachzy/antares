@@ -9,6 +9,9 @@ option go_package = "github.com/rachzy/antares/libs/proto/gen/go/antares/shaula/
 // Feature extraction over light-curve photometry. One RPC is one unit of
 // work; this service holds no job state, queue or cache.
 service Shaula {
+  // Each stream carries one complete file. Neither RPC retains it.
+  rpc ValidateFits(stream FitsChunk) returns (stream ValidationEvent);
+  rpc ExtractFits(stream FitsChunk) returns (stream ExtractFeaturesEvent);
   rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
   rpc ResolveTarget(ResolveTargetRequest) returns (ResolveTargetResponse);
   rpc ExtractFeatures(ExtractFeaturesRequest) returns (stream ExtractFeaturesEvent);
@@ -32,8 +35,10 @@ message ResolveTargetRequest {
   optional double dec_deg = 4;
 }
 
-// catalog_id is exact and is what the caller uses as a cache key. Never key
-// a cache on ra_deg/dec_deg: resolvers disagree in the last decimals.
+// For archive results, use the exact catalog_id as the target cache key.
+// Never key on ra_deg/dec_deg: resolvers disagree in the last decimals.
+// FITS headers describe the uploaded curve only. Keep upload jobs and
+// results separate from the archive cache even when the catalog_id matches.
 //
 // designation is "<catalog> <catalog_id>", for example "KIC 8120608". Pass it
 // as ExtractFeaturesRequest.target so the star extracted is exactly the star
@@ -79,4 +84,23 @@ message ExtractFeaturesEvent {
     Progress progress = 1;
     FeatureSet result = 2;
   }
+}
+
+message FitsChunk {
+  bytes data = 1;
+}
+
+message FitsSummary {
+  ResolveTargetResponse target = 1;
+  string mission = 2;
+  string observation = 3;
+  double span_days = 4;
+  uint32 points = 5;
+}
+
+message ValidationEvent {
+  // Checks are numbered 1 through 5. An empty error means the check passed.
+  uint32 step = 1;
+  string error = 2;
+  FitsSummary summary = 3;
 }

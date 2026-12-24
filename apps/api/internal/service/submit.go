@@ -14,7 +14,6 @@ import (
 	"antares/api/internal/cache"
 	"antares/api/internal/hub"
 	"antares/api/internal/jobs"
-	"antares/api/internal/store"
 	"antares/api/internal/upstream"
 )
 
@@ -22,6 +21,7 @@ import (
 // SigmaClip means 5. ForceRefresh skips the caches and always queues a job. RunID and StarID only
 // affect Analyze.
 type ExtractInput struct {
+	UploadToken  string
 	Query        string
 	RA           *float64
 	Dec          *float64
@@ -82,6 +82,9 @@ func normaliseParams(in ExtractInput) (cache.ExtractParams, error) {
 }
 
 func (s *Service) submit(ctx context.Context, kind string, in ExtractInput) (Outcome, error) {
+	if in.UploadToken != "" && (kind != jobs.KindExtract || in != (ExtractInput{UploadToken: in.UploadToken})) {
+		return Outcome{}, errf(KindInvalid, "use upload_token alone with /pipeline/extract")
+	}
 	params, err := normaliseParams(in)
 	if err != nil {
 		return Outcome{}, err
@@ -89,6 +92,14 @@ func (s *Service) submit(ctx context.Context, kind string, in ExtractInput) (Out
 	version, ok := s.knownShaulaVersion()
 	if !ok {
 		return Outcome{}, errf(KindUnavailable, "the pipeline service has not been reached yet; try again shortly")
+	}
+	if in.UploadToken != "" {
+		id, info, ok := s.Uploads.Acquire(in.UploadToken)
+		if !ok {
+			return Outcome{}, errf(KindNotFound, "This upload has expired. Choose the file again.")
+		}
+		params.Mission = info.Mission
+		return s.enqueue(ctx, kind, jobs.Payload{Target: info.Target, Params: params, UploadID: id}, version)
 	}
 	target, err := s.Resolve(ctx, ResolveInput{Query: in.Query, Mission: params.Mission, RA: in.RA, Dec: in.Dec})
 	if err != nil {
@@ -119,7 +130,7 @@ func (s *Service) submit(ctx context.Context, kind string, in ExtractInput) (Out
 			return Outcome{Result: &result}, nil
 		}
 	}
-	return s.enqueue(ctx, kind, target, params, version, run.RunID, in.StarID)
+	return s.enqueue(ctx, kind, jobs.Payload{Target: InfoOf(target), TargetID: target.ID, Params: params, RunID: run.RunID, StarID: in.StarID}, version)
 }
 
 // dedupeKey identifies equivalent work: kind, target, extraction parameters, Shaula version and
@@ -131,16 +142,24 @@ func dedupeKey(kind string, targetID int64, paramsHash, version, runID string) s
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *Service) enqueue(ctx context.Context, kind string, target store.Target, params cache.ExtractParams, version, runID, starID string) (Outcome, error) {
-	payload, err := json.Marshal(jobs.Payload{
-		Target: InfoOf(target), TargetID: target.ID, Params: params, RunID: runID, StarID: starID,
-	})
+func (s *Service) enqueue(ctx context.Context, kind string, p jobs.Payload, version string) (Outcome, error) {
+	key := dedupeKey(kind, p.TargetID, p.Params.Hash(), version, p.RunID)
+	assigned := false
+	if p.UploadID != "" {
+		key = "upload:" + p.UploadID + ":" + key
+		defer func() {
+			if !assigned {
+				s.Uploads.Assign(p.UploadID, "")
+			}
+		}()
+	}
+	payload, err := json.Marshal(p)
 	if err != nil {
 		return Outcome{}, errf(KindInternal, "encode job: %v", err)
 	}
 	joined, err := s.Jobs.Join(ctx, jobs.NewJob{
-		Kind: kind, DedupeKey: dedupeKey(kind, target.ID, params.Hash(), version, runID),
-		TargetID: target.ID, Request: payload,
+		Kind: kind, DedupeKey: key,
+		TargetID: p.TargetID, Request: payload,
 	}, s.Clock(), s.Cfg.TokenRetention)
 	if err != nil {
 		return Outcome{}, errf(KindInternal, "create job: %v", err)
@@ -159,7 +178,14 @@ func (s *Service) enqueue(ctx context.Context, kind string, target store.Target,
 	if err := s.Jobs.AddMilestone(ctx, joined.Job.ID, int(ev.Seq), "queued", "Waiting for a free slot", ev.At); err != nil {
 		s.log().Warn("persist queued milestone", "job", joined.Job.ID, "error", err)
 	}
+	if p.UploadID != "" {
+		s.Uploads.Assign(p.UploadID, joined.Job.ID)
+		assigned = true
+	}
 	position, err := s.Sched.Enqueue(joined.Job.ID)
+	if err != nil && assigned {
+		s.Uploads.Release(joined.Job.ID)
+	}
 	if errors.Is(err, jobs.ErrQueueFull) {
 		message := "the queue was full"
 		// Record the rejection even if the client has gone.

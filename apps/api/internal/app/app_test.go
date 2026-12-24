@@ -41,6 +41,7 @@ func newRig(t *testing.T, env map[string]string, setup func(*fake.Shaula, *fake.
 func newRigWithDB(t *testing.T, db *sql.DB, env map[string]string, setup func(*fake.Shaula, *fake.Fang)) *rig {
 	t.Helper()
 	values := map[string]string{
+		"ANTARES_DB_PATH":           t.TempDir() + "/test.db",
 		"ANTARES_PROMOTION_GRACE":   "80ms",
 		"ANTARES_COALESCE_INTERVAL": "5ms",
 	}
@@ -379,6 +380,7 @@ func TestTickRemovesExpiredSubscriptionsAndOrphanedJobs(t *testing.T) {
 		}
 		return ""
 	})
+	cfg.DBPath = t.TempDir() + "/test.db"
 	application, err := app.New(ctx, cfg, db, &fake.Shaula{}, &fake.Fang{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -476,6 +478,7 @@ func (*hangingShaula) Version(ctx context.Context) (string, error) {
 func TestVersionRefreshIsBounded(t *testing.T) {
 	defer app.SetVersionTimeout(50 * time.Millisecond)()
 	cfg, _ := config.Load(func(string) string { return "" })
+	cfg.DBPath = t.TempDir() + "/test.db"
 	start := time.Now()
 	application, err := app.New(context.Background(), cfg, testdb.Open(t), &hangingShaula{}, &fake.Fang{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -537,6 +540,7 @@ func (f *contextFang) Version(ctx context.Context) (string, error) {
 func TestAHangingShaulaStillLetsFangsVersionBeRead(t *testing.T) {
 	defer app.SetVersionTimeout(50 * time.Millisecond)()
 	cfg, _ := config.Load(func(string) string { return "" })
+	cfg.DBPath = t.TempDir() + "/test.db"
 	application, err := app.New(context.Background(), cfg, testdb.Open(t), &hangingShaula{}, &contextFang{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)

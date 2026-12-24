@@ -16,3 +16,4 @@ libs/proto/gen/go/**/*.go
 **/*.db
 **/*.db-shm
 **/*.db-wal
+**/*.db.uploads

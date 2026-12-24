@@ -6,6 +6,7 @@ package upstream
 import (
 	"context"
 	"errors"
+	"io"
 )
 
 // Kind classifies an upstream failure independently of gRPC status codes.
@@ -66,6 +67,7 @@ type ResolveRequest struct {
 
 // ExtractRequest mirrors Shaula's ExtractFeaturesRequest; Target should be a Resolved.Designation.
 type ExtractRequest struct {
+	File         io.Reader
 	Target       string
 	Mission      string
 	SigmaClip    float64
@@ -95,6 +97,7 @@ type FeatureSet struct {
 // Shaula is the feature-extraction service. Extract calls onProgress on the calling goroutine, once
 // per progress event, before it returns.
 type Shaula interface {
+	Validate(context.Context, io.Reader, func(Validation)) error
 	Version(ctx context.Context) (string, error)
 	Resolve(ctx context.Context, req ResolveRequest) (Resolved, error)
 	Extract(ctx context.Context, req ExtractRequest, onProgress func(Progress)) (FeatureSet, error)

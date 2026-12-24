@@ -90,7 +90,7 @@ type Store struct{ DB *sql.DB }
 
 func fromRow(row db.Job) Job {
 	job := Job{
-		ID: row.ID, DedupeKey: row.DedupeKey, Kind: row.Kind, State: row.State, TargetID: row.TargetID,
+		ID: row.ID, DedupeKey: row.DedupeKey, Kind: row.Kind, State: row.State, TargetID: row.TargetID.Int64,
 		Request: json.RawMessage(row.RequestJson), Error: row.Error.String,
 	}
 	if row.ResultJson.Valid {
@@ -154,7 +154,7 @@ func (s Store) joinOnce(ctx context.Context, in NewJob, token string, now time.T
 		}
 		if err := q.InsertJob(ctx, db.InsertJobParams{
 			ID: id, DedupeKey: in.DedupeKey, Kind: in.Kind, State: StateQueued,
-			TargetID: in.TargetID, RequestJson: string(in.Request), CreatedAt: store.FormatTime(now),
+			TargetID: sql.NullInt64{Int64: in.TargetID, Valid: in.TargetID != 0}, RequestJson: string(in.Request), CreatedAt: store.FormatTime(now),
 		}); err != nil {
 			return Joined{}, err
 		}

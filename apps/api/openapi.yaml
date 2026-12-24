@@ -7,8 +7,8 @@ info:
     feature extractions otherwise, streams their progress over WebSockets, and calls the private
     Shaula (feature extraction) and Fang (classifier) services.
 
-    Request bodies are JSON and strict: unknown fields, trailing data and wrong types are a `400`,
-    and bodies over 1 MiB are a `413`. Every error uses the same envelope,
+    Except for raw FITS uploads, requests use strict JSON. Unknown fields, trailing data and wrong types are a `400`,
+    and JSON bodies over 1 MiB are a `413`. Errors before streaming use the envelope
     `{"error":{"code","message"}}`. Browsers from `ANTARES_ALLOWED_ORIGINS` get CORS headers and
     preflight `OPTIONS` answers (`204`) on every path.
 
@@ -30,6 +30,40 @@ tags:
     description: This specification and its Swagger UI.
 
 paths:
+  /uploads:
+    post:
+      summary: Validate one private Kepler, K2 or TESS FITS light curve
+      description: |
+        One uncompressed binary file, up to 50 MB. Read newline-delimited JSON.
+        Step 0 supplies a private upload_token. Steps 1 to 5 report completed checks.
+        An error ends validation. Only step 5 with ready allows extraction for one hour.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Validation events
+          content:
+            application/x-ndjson:
+              schema: { type: string }
+        '413': { description: File exceeds the upload limit }
+        '503': { description: Upload capacity reached }
+  /uploads/remove:
+    post:
+      summary: Cancel validation or remove a private upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upload_token]
+              properties:
+                upload_token: { type: string }
+      responses:
+        '204': { description: Removed or already expired }
   /healthz:
     get:
       tags: [health]
@@ -494,8 +528,9 @@ paths:
       operationId: subscriptionFeatures
       summary: Latest extracted features of a job's star
       description: |
-        The most recent features extracted for the star of the subscription's job, which may be
-        newer than the job's own result. Never starts an extraction. A star with none is a `404`.
+        An upload subscription returns only the features of its own completed job.
+        An archive subscription returns the latest cached features for that star.
+        Never starts an extraction. Returns `404` if features are unavailable.
       parameters:
         - name: token
           in: path
@@ -571,8 +606,13 @@ components:
 
     Health:
       type: object
-      required: [status, ready, shaula_version, fang_version]
+      required: [status, ready, shaula_version, fang_version, upload_bytes]
       properties:
+        upload_bytes:
+          type: integer
+          description: Maximum raw FITS request size in bytes.
+          minimum: 1
+          maximum: 50000000
         status:
           type: string
           const: ok
@@ -628,8 +668,11 @@ components:
     ExtractRequest:
       type: object
       additionalProperties: false
-      description: Send `query`, or both `ra_deg` and `dec_deg`. Everything else is optional.
+      description: Supply `upload_token` alone for private extraction. For archive data send `query`, or both `ra_deg` and `dec_deg`.
       properties:
+        upload_token:
+          type: string
+          description: For /pipeline/extract only. Supply this field alone to use a validated file.
         query:
           $ref: '#/components/schemas/Query'
         ra_deg:
@@ -884,9 +927,13 @@ components:
 
     Result:
       type: object
-      description: The outcome of an extraction; the last three fields appear only for `/analyze`.
+      description: The outcome of an extraction. The last three fields appear only for `/analyze`.
       required: [target, cached, shaula_version, features]
       properties:
+        source:
+          type: string
+          enum: [upload]
+          description: Present only for private upload jobs.
         target:
           $ref: '#/components/schemas/Target'
         cached:

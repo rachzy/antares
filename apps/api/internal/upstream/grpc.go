@@ -103,6 +103,18 @@ func (s *shaulaClient) Resolve(ctx context.Context, req ResolveRequest) (Resolve
 }
 
 func (s *shaulaClient) Extract(ctx context.Context, req ExtractRequest, onProgress func(Progress)) (FeatureSet, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if req.File != nil {
+		stream, err := s.c.ExtractFits(ctx)
+		if err == nil {
+			err = sendFile(req.File, stream)
+		}
+		if err != nil {
+			return FeatureSet{}, mapError(ctx, err)
+		}
+		return receiveFeatures(ctx, stream, onProgress)
+	}
 	stream, err := s.c.ExtractFeatures(ctx, &shaulav1.ExtractFeaturesRequest{
 		Target:       req.Target,
 		Mission:      req.Mission,
@@ -117,6 +129,9 @@ func (s *shaulaClient) Extract(ctx context.Context, req ExtractRequest, onProgre
 		return FeatureSet{}, mapError(ctx, err)
 	}
 
+	return receiveFeatures(ctx, stream, onProgress)
+}
+func receiveFeatures(ctx context.Context, stream grpc.ServerStreamingClient[shaulav1.ExtractFeaturesEvent], onProgress func(Progress)) (FeatureSet, error) {
 	var result *FeatureSet
 	for {
 		event, err := stream.Recv()

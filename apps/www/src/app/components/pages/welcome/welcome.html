@@ -4,7 +4,7 @@
 <div class="bg-background/55 absolute inset-0" aria-hidden="true"></div>
 
 <section
-  class="bg-card/85 border-border absolute top-1/2 left-1/2 flex w-[min(35rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-5 rounded-2xl border p-6 text-center shadow-xl backdrop-blur-md sm:p-8"
+  class="bg-card/85 border-border relative flex w-[min(35rem,calc(100%-2rem))] flex-col items-center gap-5 rounded-2xl border p-6 text-center shadow-xl backdrop-blur-md sm:p-8"
 >
   <h1 class="font-serif text-5xl leading-none font-semibold sm:text-6xl">
     Antares
@@ -16,67 +16,81 @@
     in starlight when a world crosses in front of its sun.
   </p>
 
-  <an-mode-switch [(mode)]="mode" />
+  <an-mode-switch [mode]="mode()" (modeChange)="switchMode($event)" />
 
-  @if (mode() === 'aladin') {
-    <form class="w-full text-left" (submit)="$event.preventDefault(); submit()">
-      <hlm-autocomplete
-        class="block w-full"
-        [search]="query()"
-        (searchChange)="query.set($event)"
-        (valueChange)="pick($event)"
-        [state]="suggestionsOpen() ? 'open' : 'closed'"
-        (stateChanged)="setSuggestionsState($event)"
-        [autoHighlight]="true"
-        (focusin)="openSuggestions($event)"
-        (click)="openSuggestions($event)"
-        (keydown.enter)="submit()"
+  <div
+    class="-m-1 flex shrink-0 flex-col items-center gap-3 self-stretch p-1"
+    [class]="
+      mode() === 'upload'
+        ? 'min-h-[16.5rem] sm:min-h-[14.5rem]'
+        : 'h-[16.5rem] overflow-y-auto sm:h-[14.5rem]'
+    "
+  >
+    @if (mode() === 'aladin') {
+      <form
+        class="w-full text-left"
+        (submit)="$event.preventDefault(); submit()"
       >
-        <hlm-autocomplete-input
-          class="bg-card/90"
-          aria-label="Search for a star"
-          placeholder="Search a Kepler star to begin"
-          [showSearch]="false"
-        />
-        <ng-template hlmAutocompletePortal>
-          <hlm-autocomplete-content>
-            <div hlmAutocompleteList>
-              @for (name of suggestions(); track name) {
-                <hlm-autocomplete-item [value]="name">{{
-                  name
-                }}</hlm-autocomplete-item>
-              }
-            </div>
-          </hlm-autocomplete-content>
-        </ng-template>
-      </hlm-autocomplete>
-    </form>
-
-    <div class="flex flex-wrap items-center justify-center gap-2 text-sm">
-      <span class="text-muted-foreground">Try</span>
-      @for (name of examples; track name) {
-        <a
-          hlmBtn
-          variant="outline"
-          size="sm"
-          class="rounded-full"
-          routerLink="/select"
-          [queryParams]="{ q: name }"
-          >{{ name }}</a
+        <hlm-autocomplete
+          class="block w-full"
+          [search]="query()"
+          (searchChange)="query.set($event)"
+          (valueChange)="pick($event)"
+          [state]="suggestionsOpen() ? 'open' : 'closed'"
+          (stateChanged)="setSuggestionsState($event)"
+          [autoHighlight]="true"
+          (focusin)="openSuggestions($event)"
+          (click)="openSuggestions($event)"
+          (keydown.enter)="submit()"
         >
-      }
-    </div>
+          <hlm-autocomplete-input
+            class="bg-card/90"
+            aria-label="Search for a star"
+            placeholder="Search a Kepler star to begin"
+            [showSearch]="false"
+          />
+          <ng-template hlmAutocompletePortal>
+            <hlm-autocomplete-content>
+              <div hlmAutocompleteList>
+                @for (name of suggestions(); track name) {
+                  <hlm-autocomplete-item [value]="name">{{
+                    name
+                  }}</hlm-autocomplete-item>
+                }
+              </div>
+            </hlm-autocomplete-content>
+          </ng-template>
+        </hlm-autocomplete>
+      </form>
 
-    <a hlmBtn routerLink="/select" class="rounded-full" data-look-closer>
-      Look closer
-      <ng-icon name="lucideArrowRight" />
-    </a>
-  } @else {
-    <an-manual-select
-      class="w-full text-left"
-      idPrefix="welcome"
-      [loading]="locating()"
-      (lookup)="lookup($event)"
-    />
-  }
+      <div class="flex flex-wrap items-center justify-center gap-2 text-sm">
+        <span class="text-muted-foreground">Try</span>
+        @for (name of examples; track name) {
+          <a
+            hlmBtn
+            variant="outline"
+            size="sm"
+            class="rounded-full"
+            routerLink="/select"
+            [queryParams]="{ q: name }"
+            >{{ name }}</a
+          >
+        }
+      </div>
+
+      <a hlmBtn routerLink="/select" class="mt-auto self-end" data-look-closer>
+        Look closer
+        <ng-icon name="lucideArrowRight" />
+      </a>
+    } @else if (mode() === 'upload') {
+      <an-upload-select [home]="true" (ready)="uploaded($event)" />
+    } @else {
+      <an-manual-select
+        class="w-full text-left"
+        idPrefix="welcome"
+        [loading]="locating()"
+        (lookup)="lookup($event)"
+      />
+    }
+  </div>
 </section>

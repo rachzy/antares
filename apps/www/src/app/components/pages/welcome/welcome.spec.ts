@@ -1,3 +1,7 @@
+import { By } from '@angular/platform-browser';
+import { uploadedCurve } from '../../../../stories/fixtures';
+import { UploadClient } from '../../../api/upload-client';
+import { UploadSelect } from '../../containers/upload-select/upload-select';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -170,6 +174,50 @@ describe('Welcome', () => {
       };
       return { el, fixture, navigate, fill, submit };
     };
+
+    it.each([true, false])(
+      'waits for upload validation and preserves a running job (%s)',
+      async (busy) => {
+        if (busy) extractStatus.set('running');
+        const page = await open();
+        const uploads = TestBed.inject(UploadClient);
+        const remove = vi
+          .spyOn(uploads, 'remove')
+          .mockImplementation(() => undefined);
+        page.el.querySelector<HTMLButtonElement>('[data-mode=upload]')?.click();
+        await page.fixture.whenStable();
+        const panel = page.fixture.debugElement.query(
+          By.directive(UploadSelect),
+        ).componentInstance as UploadSelect;
+        panel.state.set({ phase: 'validating', step: 5 });
+        await page.fixture.whenStable();
+        expect(page.navigate).not.toHaveBeenCalled();
+        panel.ready.emit(uploadedCurve);
+        await page.fixture.whenStable();
+        expect(page.navigate).toHaveBeenCalledWith(['/select']);
+        expect(remove).not.toHaveBeenCalled();
+        if (busy) {
+          expect(confirm).not.toHaveBeenCalled();
+          expect(uploads.pending).toEqual(uploadedCurve);
+        } else
+          expect(confirm).toHaveBeenCalledWith(
+            uploadedCurve.target,
+            uploadedCurve,
+          );
+      },
+    );
+    it('ignores a manual lookup that finishes after switching to Upload', async () => {
+      const page = await open();
+      page.fill('welcome-name', 'Kepler-186');
+      await page.submit();
+      expect(lookup).toHaveBeenCalledWith('Kepler-186');
+      page.el.querySelector<HTMLButtonElement>('[data-mode=upload]')?.click();
+      located.set(kepler186);
+      await page.fixture.whenStable();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(page.el.querySelector('an-upload-select')).not.toBeNull();
+      expect(page.navigate).not.toHaveBeenCalled();
+    });
 
     it('looks the name up and stays put while loading', async () => {
       const page = await open();

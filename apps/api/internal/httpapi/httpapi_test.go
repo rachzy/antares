@@ -21,6 +21,7 @@ import (
 var errUnexpected = errors.New("stub: unexpected call")
 
 type stub struct {
+	httpapi.Backend
 	resolve func(context.Context, service.ResolveInput) (store.Target, error)
 	extract func(context.Context, service.ExtractInput) (service.Outcome, error)
 	analyze func(context.Context, service.ExtractInput) (service.Outcome, error)

@@ -21,10 +21,12 @@ import type {
   ExtractRequest,
   JobResult,
   Mission,
+  PredictResult,
   SubscriptionEvent,
   SubscriptionView,
   Target,
 } from '../api/api.types';
+import { UploadClient, type UploadedCurve } from '../api/upload-client';
 import { PipelineStore } from './pipeline.store';
 import { SubscriptionStore } from './subscription.store';
 
@@ -41,6 +43,7 @@ export type Step = 'select' | 'download' | 'process' | 'score';
 type Job = 'extract' | 'score';
 
 interface RunState {
+  upload: UploadedCurve | null;
   star: Target | null;
   extract: Stage;
   score: Stage;
@@ -49,6 +52,8 @@ interface RunState {
 }
 
 interface Saved {
+  upload?: UploadedCurve;
+  prediction?: PredictResult;
   star: Target | null;
   extractToken: string | null;
   scoreToken: string | null;
@@ -116,6 +121,7 @@ const finished = (stage: Stage) =>
 export const RunStore = signalStore(
   { providedIn: 'root' },
   withState<RunState>({
+    upload: null,
     star: null,
     extract: idle,
     score: idle,
@@ -149,11 +155,16 @@ export const RunStore = signalStore(
     (
       store,
       api = inject(ApiService),
+      uploads = inject(UploadClient),
       pipeline = inject(PipelineStore),
       subscription = inject(SubscriptionStore),
     ) => {
+      let prediction: PredictResult | undefined;
+      let predicting: Subscription | undefined;
       const persist = () => {
         const saved: Saved = {
+          upload: store.upload() ?? undefined,
+          prediction,
           star: store.star(),
           extractToken: store.extract().token,
           scoreToken: store.score().token,
@@ -170,16 +181,21 @@ export const RunStore = signalStore(
 
       const cancel = () => {
         restoring.unsubscribe();
+        predicting?.unsubscribe();
         resumeScore = null;
         settling = false;
       };
 
       const clear = () => {
+        const curve = store.upload();
+        if (curve) uploads.remove(curve.token);
+        prediction = undefined;
         cancel();
         store._current.set(null);
         pipeline.reset();
         patchState(store, {
           star: null,
+          upload: null,
           extract: idle,
           score: idle,
           ready: true,
@@ -189,6 +205,8 @@ export const RunStore = signalStore(
       };
 
       const body = (): ExtractRequest => {
+        const curve = store.upload();
+        if (curve) return { upload_token: curve.token };
         const star = store.star();
         if (!star) return {};
         const mission = MISSIONS[star.catalog];
@@ -200,6 +218,13 @@ export const RunStore = signalStore(
         };
       };
 
+      const scored = (result: JobResult, p: PredictResult): Stage => ({
+        ...idle,
+        status: 'done',
+        cached: p.cached,
+        result: { ...result, ...p },
+      });
+
       const run = (job: Job, cached = false) => {
         cancel();
         settling = cached;
@@ -208,7 +233,38 @@ export const RunStore = signalStore(
           ...(cached ? {} : { ready: true }),
           [job]: { ...idle, status: 'running', cached },
         });
+        prediction = undefined;
         persist();
+        if (job === 'score' && store.upload()) {
+          store._current.set(null);
+          const result = store.extract().result;
+          if (!result) {
+            patchState(store, {
+              score: {
+                ...idle,
+                status: 'failed',
+                error: new ApiRequestError(
+                  0,
+                  'internal',
+                  'Missing uploaded features.',
+                ),
+              },
+            });
+            return;
+          }
+          predicting = api.predict({ features: result.features }).subscribe({
+            next: (p) => {
+              prediction = p;
+              patchState(store, { score: scored(result, p) });
+              persist();
+            },
+            error: (error: ApiRequestError) =>
+              patchState(store, {
+                score: { ...idle, status: 'failed', error },
+              }),
+          });
+          return;
+        }
         if (job === 'extract') pipeline.extract(body());
         else pipeline.analyze(body());
       };
@@ -286,11 +342,13 @@ export const RunStore = signalStore(
           saved = null;
         }
         if (!saved?.star) return clear();
-        const cached = !!saved.extractCached;
+        const cached = !saved.upload && !!saved.extractCached;
+        prediction = saved.upload ? saved.prediction : undefined;
         cancel();
         store._current.set(null);
         patchState(store, {
           star: saved.star,
+          upload: saved.upload ?? null,
           extract: idle,
           score: idle,
           downloadAll: !!saved.downloadAll,
@@ -306,6 +364,8 @@ export const RunStore = signalStore(
             if (score.status === 'running') resumeScore = score.token;
             return;
           }
+          if (prediction && extract.result)
+            score = scored(extract.result, prediction);
           patchState(store, { extract, score, ready: true });
           const job: Job | null =
             score.status === 'running'
@@ -321,9 +381,9 @@ export const RunStore = signalStore(
       };
 
       return {
-        confirm: (star: Target) => {
+        confirm: (star: Target, upload: UploadedCurve | null = null) => {
           clear();
-          patchState(store, { star });
+          patchState(store, { star, upload });
           persist();
         },
         startExtract: (downloadAll = false, resolved?: Target) => {
