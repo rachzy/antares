@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -61,10 +62,15 @@ func New(ctx context.Context, cfg config.Config, db *sql.DB, shaula upstream.Sha
 		log.Warn("marked jobs from the previous run as failed", "jobs", interrupted)
 	}
 
+	uploads, err := jobs.NewUploads(filepath.Clean(cfg.DBPath)+".uploads", clock)
+	if err != nil {
+		return nil, fmt.Errorf("open upload directory: %w", err)
+	}
 	runCtx, runCancel := context.WithCancel(context.Background())
 	rooms := hub.New(cfg.RingSize, cfg.ConnBuffer, clock)
 
 	svc := &service.Service{
+		Uploads:     uploads,
 		Targets:     store.Targets{DB: db},
 		Features:    cache.FeatureCache{DB: db},
 		Predictions: cache.PredictionCache{DB: db},
@@ -86,7 +92,8 @@ func New(ctx context.Context, cfg config.Config, db *sql.DB, shaula upstream.Sha
 	}
 
 	runner := &jobs.Runner{
-		Jobs: js, Features: svc.Features, Predictions: svc.Predictions, Hub: rooms,
+		Uploads: uploads,
+		Jobs:    js, Features: svc.Features, Predictions: svc.Predictions, Hub: rooms,
 		Shaula: shaula, Fang: fang, Clock: clock, Log: log,
 		JobTimeout: cfg.JobTimeout, StallTimeout: cfg.StallTimeout, TESSTTL: cfg.TESSTTL,
 		ShaulaVersion: func() string { v, _ := svc.Versions(); return v },
@@ -143,6 +150,7 @@ func (a *App) janitor() {
 // versions.
 func (a *App) Tick(ctx context.Context) {
 	a.sched.Sweep()
+	a.svc.Uploads.Sweep()
 	a.hub.Reap(a.clock().Add(-roomRetention))
 	if n, err := a.jobs.DeleteExpired(ctx, a.clock()); err != nil {
 		a.log.Error("delete expired jobs", "error", err)

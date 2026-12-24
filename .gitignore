@@ -67,6 +67,7 @@ __pycache__/
 *.db
 *.db-shm
 *.db-wal
+*.db.uploads/
 
 # Local api configuration
 apps/api/.env

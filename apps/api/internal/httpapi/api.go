@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -15,6 +16,8 @@ import (
 
 // Backend is what the handlers need from *service.Service, so tests can substitute it.
 type Backend interface {
+	Upload(context.Context, io.Reader, func(service.UploadEvent) error) error
+	RemoveUpload(string)
 	Resolve(ctx context.Context, in service.ResolveInput) (store.Target, error)
 	Extract(ctx context.Context, in service.ExtractInput) (service.Outcome, error)
 	Analyze(ctx context.Context, in service.ExtractInput) (service.Outcome, error)
@@ -49,6 +52,8 @@ type route struct {
 }
 
 var routes = []route{
+	{Route{"POST", "/uploads"}, (*API).upload},
+	{Route{"POST", "/uploads/remove"}, (*API).removeUpload},
 	{Route{"GET", "/healthz"}, (*API).health},
 	{Route{"POST", "/targets/resolve"}, (*API).resolve},
 	{Route{"GET", "/targets/features"}, (*API).latestFeatures},

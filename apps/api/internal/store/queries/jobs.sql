@@ -1,5 +1,5 @@
 -- name: ActiveJobByKey :one
-SELECT id, dedupe_key, kind, state, target_id, request_json, result_json, error, created_at, started_at, finished_at
+SELECT id, dedupe_key, kind, state, request_json, result_json, error, created_at, started_at, finished_at, target_id
 FROM jobs WHERE dedupe_key = ? AND state IN ('queued', 'running');
 
 -- name: InsertJob :exec
@@ -10,12 +10,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?);
 INSERT INTO subscriptions (token_hash, job_id, created_at, expires_at) VALUES (?, ?, ?, ?);
 
 -- name: GetJob :one
-SELECT id, dedupe_key, kind, state, target_id, request_json, result_json, error, created_at, started_at, finished_at
+SELECT id, dedupe_key, kind, state, request_json, result_json, error, created_at, started_at, finished_at, target_id
 FROM jobs WHERE id = ?;
 
 -- name: JobByToken :one
-SELECT j.id, j.dedupe_key, j.kind, j.state, j.target_id, j.request_json, j.result_json, j.error,
-       j.created_at, j.started_at, j.finished_at
+SELECT j.id, j.dedupe_key, j.kind, j.state, j.request_json, j.result_json, j.error,
+       j.created_at, j.started_at, j.finished_at, j.target_id
 FROM subscriptions s JOIN jobs j ON j.id = s.job_id
 WHERE s.token_hash = sqlc.arg(token_hash) AND s.expires_at > sqlc.arg(now);
 

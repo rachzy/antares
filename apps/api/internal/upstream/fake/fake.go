@@ -4,6 +4,7 @@ package fake
 
 import (
 	"context"
+	"io"
 	"sync"
 
 	"antares/api/internal/upstream"
@@ -53,6 +54,7 @@ func DefaultRun() upstream.Run {
 // "0.0.1a0", a set VersionErr fails Version, and nil ResolveFn or ExtractFn select DefaultResolved
 // and DefaultExtract.
 type Shaula struct {
+	ValidateFn     func(context.Context, io.Reader, func(upstream.Validation)) error
 	LibraryVersion string
 	VersionErr     error
 	ResolveFn      func(ctx context.Context, req upstream.ResolveRequest) (upstream.Resolved, error)
@@ -61,6 +63,11 @@ type Shaula struct {
 	mu              sync.Mutex
 	resolveCalls    int
 	extractRequests []upstream.ExtractRequest
+}
+
+// Validate delegates to the test reader.
+func (f *Shaula) Validate(ctx context.Context, file io.Reader, report func(upstream.Validation)) error {
+	return f.ValidateFn(ctx, file, report)
 }
 
 // Version returns VersionErr if set, otherwise the library version.

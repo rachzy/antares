@@ -70,6 +70,7 @@ const (
 // Service is the API's application layer. Set every field except Log and VersionTimeout before use
 // and do not change them afterwards; the methods are safe for concurrent use.
 type Service struct {
+	Uploads     *jobs.Uploads
 	Targets     store.Targets
 	Features    cache.FeatureCache
 	Predictions cache.PredictionCache

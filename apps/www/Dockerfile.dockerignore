@@ -5,6 +5,8 @@ dist
 .nx
 .angular
 .git
+.data
+**/*.db.uploads
 plans
 apps/shaula
 apps/fang
