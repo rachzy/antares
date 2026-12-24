@@ -25,13 +25,13 @@ type Job struct {
 	DedupeKey   string
 	Kind        string
 	State       string
-	TargetID    int64
 	RequestJson string
 	ResultJson  sql.NullString
 	Error       sql.NullString
 	CreatedAt   string
 	StartedAt   sql.NullString
 	FinishedAt  sql.NullString
+	TargetID    sql.NullInt64
 }
 
 type JobMilestone struct {

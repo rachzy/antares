@@ -11,7 +11,7 @@ import (
 )
 
 const activeJobByKey = `-- name: ActiveJobByKey :one
-SELECT id, dedupe_key, kind, state, target_id, request_json, result_json, error, created_at, started_at, finished_at
+SELECT id, dedupe_key, kind, state, request_json, result_json, error, created_at, started_at, finished_at, target_id
 FROM jobs WHERE dedupe_key = ? AND state IN ('queued', 'running')
 `
 
@@ -23,13 +23,13 @@ func (q *Queries) ActiveJobByKey(ctx context.Context, dedupeKey string) (Job, er
 		&i.DedupeKey,
 		&i.Kind,
 		&i.State,
-		&i.TargetID,
 		&i.RequestJson,
 		&i.ResultJson,
 		&i.Error,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.TargetID,
 	)
 	return i, err
 }
@@ -123,7 +123,7 @@ func (q *Queries) FinishJob(ctx context.Context, arg FinishJobParams) error {
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, dedupe_key, kind, state, target_id, request_json, result_json, error, created_at, started_at, finished_at
+SELECT id, dedupe_key, kind, state, request_json, result_json, error, created_at, started_at, finished_at, target_id
 FROM jobs WHERE id = ?
 `
 
@@ -135,13 +135,13 @@ func (q *Queries) GetJob(ctx context.Context, id string) (Job, error) {
 		&i.DedupeKey,
 		&i.Kind,
 		&i.State,
-		&i.TargetID,
 		&i.RequestJson,
 		&i.ResultJson,
 		&i.Error,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.TargetID,
 	)
 	return i, err
 }
@@ -156,7 +156,7 @@ type InsertJobParams struct {
 	DedupeKey   string
 	Kind        string
 	State       string
-	TargetID    int64
+	TargetID    sql.NullInt64
 	RequestJson string
 	CreatedAt   string
 }
@@ -196,8 +196,8 @@ func (q *Queries) InsertSubscription(ctx context.Context, arg InsertSubscription
 }
 
 const jobByToken = `-- name: JobByToken :one
-SELECT j.id, j.dedupe_key, j.kind, j.state, j.target_id, j.request_json, j.result_json, j.error,
-       j.created_at, j.started_at, j.finished_at
+SELECT j.id, j.dedupe_key, j.kind, j.state, j.request_json, j.result_json, j.error,
+       j.created_at, j.started_at, j.finished_at, j.target_id
 FROM subscriptions s JOIN jobs j ON j.id = s.job_id
 WHERE s.token_hash = ?1 AND s.expires_at > ?2
 `
@@ -215,13 +215,13 @@ func (q *Queries) JobByToken(ctx context.Context, arg JobByTokenParams) (Job, er
 		&i.DedupeKey,
 		&i.Kind,
 		&i.State,
-		&i.TargetID,
 		&i.RequestJson,
 		&i.ResultJson,
 		&i.Error,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.TargetID,
 	)
 	return i, err
 }

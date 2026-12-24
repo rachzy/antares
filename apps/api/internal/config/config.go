@@ -16,6 +16,8 @@ type Config struct {
 	Addr string
 	// DBPath is the SQLite database file.
 	DBPath string
+	// UploadBytes limits one uncompressed FITS request.
+	UploadBytes int
 	// ShaulaAddr and FangAddr are the gRPC addresses of the private services.
 	ShaulaAddr string
 	FangAddr   string
@@ -91,6 +93,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	cfg := Config{
+		UploadBytes:      number("ANTARES_UPLOAD_BYTES", 50000000),
 		Addr:             text("ANTARES_ADDR", ":8080"),
 		DBPath:           text("ANTARES_DB_PATH", "antares.db"),
 		ShaulaAddr:       text("ANTARES_SHAULA_ADDR", "127.0.0.1:50051"),
@@ -120,6 +123,9 @@ func Load(getenv func(string) string) (Config, error) {
 		if !ok {
 			errs = append(errs, fmt.Errorf("%s must be positive", key))
 		}
+	}
+	if cfg.UploadBytes < 1 || cfg.UploadBytes > 50000000 {
+		errs = append(errs, errors.New("ANTARES_UPLOAD_BYTES must be between 1 and 50000000"))
 	}
 	positive("ANTARES_MAX_ACTIVE", cfg.MaxActive >= 1)
 	positive("ANTARES_RING_SIZE", cfg.RingSize >= 1)

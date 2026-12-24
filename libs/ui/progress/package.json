@@ -1,0 +1,12 @@
+{
+  "name": "@spartan-ng/helm/progress",
+  "version": "0.0.1",
+  "peerDependencies": {
+    "@angular/core": "^22.2.0",
+    "@angular/cdk": "~22.2.0",
+    "@spartan-ng/brain": "^1.4.1",
+    "@spartan-ng/helm/utils": "0.0.1"
+  },
+  "sideEffects": false,
+  "private": true
+}

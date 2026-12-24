@@ -12,4 +12,6 @@ dist
 .nx
 .angular
 .git
+.data
+**/*.db.uploads
 plans

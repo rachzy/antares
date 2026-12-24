@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -20,6 +21,12 @@ import { RunStore } from '../../../stores/run.store';
 import { StarInfoStore } from '../../../stores/star-info.store';
 import { TargetStore } from '../../../stores/target.store';
 import type { ManualLookup } from '../../containers/manual-select/manual-query';
+import { UploadClient, type UploadedCurve } from '../../../api/upload-client';
+import {
+  UploadSelect,
+  UploadSummaryView,
+  UploadSession,
+} from '../../containers/upload-select/upload-select';
 import { ManualSelect } from '../../containers/manual-select/manual-select';
 import { SkyViewer } from '../../containers/sky-viewer/sky-viewer';
 import { StarDetailsView } from '../../containers/star-details/star-details';
@@ -37,6 +44,8 @@ export const KEPLER_ZOOM_FOV_DEG = 0.02;
     SkyViewer,
     StarDetailsView,
     ManualSelect,
+    UploadSelect,
+    UploadSummaryView,
     ModeSwitch,
     NgIcon,
     HlmButtonImports,
@@ -44,13 +53,14 @@ export const KEPLER_ZOOM_FOV_DEG = 0.02;
     HlmAutocompleteImports,
     HlmAlertDialogImports,
   ],
-  providers: [provideIcons({ lucideLoader2, lucideSearch })],
+  providers: [UploadSession, provideIcons({ lucideLoader2, lucideSearch })],
   templateUrl: './select.html',
   host: { class: 'flex min-h-0 flex-1 flex-col gap-3 md:flex-row' },
 })
 export class Select {
   private readonly targets = inject(TargetStore);
   private readonly run = inject(RunStore);
+  private readonly uploads = inject(UploadClient);
   protected readonly starInfo = inject(StarInfoStore);
   private readonly router = inject(Router);
   private readonly initialParams =
@@ -75,6 +85,11 @@ export class Select {
   protected readonly extractError = signal<string | null>(null);
 
   protected readonly star = this.run.star;
+  protected readonly upload = this.run.upload;
+  protected readonly busy = computed(() =>
+    [this.run.extract(), this.run.score()].some((s) => s.status === 'running'),
+  );
+  private pendingFile: UploadedCurve | null = null;
   protected readonly tooWide = computed(
     () => (this.sky()?.fovDeg() ?? Infinity) > MAX_CONFIRM_FOV_DEG,
   );
@@ -149,6 +164,25 @@ export class Select {
       });
     });
     this.startFromParams();
+    const incoming = this.uploads.pending;
+    if (incoming) {
+      this.uploads.pending = null;
+      this.uploaded(incoming);
+    }
+    inject(DestroyRef).onDestroy(() => {
+      if (this.pendingFile) this.uploads.remove(this.pendingFile.token);
+    });
+    effect(() => {
+      const curve = this.upload();
+      if (curve && this.sky()?.ready() && !this.initialQuery()) {
+        const star = curve.target;
+        this.query.set(star.display_name);
+        void this.sky()?.goto(
+          star.ra_deg + ' ' + star.dec_deg,
+          KEPLER_ZOOM_FOV_DEG,
+        );
+      }
+    });
     let toasted = false;
     effect(() => {
       if (toasted || !this.sky()?.loadError()) return;
@@ -157,7 +191,35 @@ export class Select {
     });
   }
 
+  protected switchMode(mode: SelectMode) {
+    if (mode === 'upload') {
+      this.initialQuery.set(null);
+      this.awaiting.set(false);
+      this.pendingEntry = null;
+      this.extracting.set(false);
+    }
+    this.mode.set(mode);
+  }
+
+  protected uploaded(curve: UploadedCurve) {
+    this.initialQuery.set(null);
+    this.mode.set('aladin');
+    this.awaiting.set(false);
+    this.extracting.set(false);
+    this.pendingEntry = null;
+    if (this.busy()) {
+      this.pendingFile = curve;
+      this.pending.set(curve.target);
+    } else this.run.confirm(curve.target, curve);
+  }
+  protected removeFile() {
+    this.run.reset();
+    this.mode.set('upload');
+    this.query.set('');
+  }
   protected keep(): void {
+    if (this.pendingFile) this.uploads.remove(this.pendingFile.token);
+    this.pendingFile = null;
     this.pending.set(null);
     const star = this.star();
     if (star) this.starInfo.load(star);
@@ -166,7 +228,10 @@ export class Select {
   protected replace(): void {
     const target = this.pending();
     this.pending.set(null);
-    if (target) this.run.confirm(target);
+    if (this.pendingFile) {
+      this.run.confirm(this.pendingFile.target, this.pendingFile);
+      this.pendingFile = null;
+    } else if (target) this.run.confirm(target);
   }
 
   protected confirm(): void {
@@ -255,6 +320,18 @@ export class Select {
     const star = this.star();
     if (!star || this.extracting()) return;
     this.extractError.set(null);
+    const curve = this.upload();
+    if (curve) {
+      if (Date.parse(curve.expires_at) <= Date.now()) {
+        this.extractError.set(
+          'This upload has expired. Remove it and choose the file again.',
+        );
+        return;
+      }
+      this.run.startExtract();
+      void this.router.navigate(['/download']);
+      return;
+    }
     this.extracting.set(true);
     this.targets.resolveByPosition(star.ra_deg, star.dec_deg);
   }

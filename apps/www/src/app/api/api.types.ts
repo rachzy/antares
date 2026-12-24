@@ -10,6 +10,7 @@ export type ApiErrorCode =
   | 'internal';
 
 export interface Health {
+  upload_bytes?: number;
   status: 'ok';
   ready: boolean;
   shaula_version: string;
@@ -59,6 +60,7 @@ export interface StarInfo {
 }
 
 export interface ExtractRequest {
+  upload_token?: string;
   query?: string;
   ra_deg?: number;
   dec_deg?: number;

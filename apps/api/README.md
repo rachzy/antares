@@ -20,7 +20,17 @@ Configuration is via `ANTARES_*` environment variables, all listed with their de
 
 Routes, bodies, limits and errors are specified in [`openapi.yaml`](openapi.yaml) (embedded in the binary). A running API serves it at `/openapi.yaml` and as Swagger UI at `/docs`.
 
-`GET /targets/features` (by `query` or `ra_deg`+`dec_deg`) and `GET /subscription/<token>/features` return a star's latest cached features without starting a job; `404` when none exist yet.
+`GET /targets/features` (by `query` or `ra_deg`+`dec_deg`) and archive subscriptions at `GET /subscription/<token>/features` return a star's latest cached features without starting a job. Both return `404` when none exist yet.
+
+## Private light curves
+
+Send one uncompressed Kepler, K2 or TESS file as the raw body of `POST /uploads` with `Content-Type: application/octet-stream`. The limit defaults to 50,000,000 bytes. Do not send a path or filename.
+
+Read one JSON object per line. Step 0 returns a private `upload_token`. Steps 1 through 5 check FITS structure, table, columns, usable coverage and target identity. Stop on an `error` code or an incomplete stream. Only the final `ready` object authorizes extraction. It supplies the target, mission, observation, span in days, usable points and expiry.
+
+Send `{"upload_token":"..."}` alone to `POST /pipeline/extract`. Use the resulting subscription token for progress and results. For uploads, `GET /subscription/<token>/features` returns only that job's rows. Send those rows to `POST /ml/predict` for scoring. The archive cache and `/analyze` remain separate.
+
+Use `POST /uploads/remove` with the same upload body as extraction to cancel validation or revoke the file. The API stores up to 32 files in a private directory beside the database and admits two transfers or validations at once. Files expire one hour after validation or when the API restarts. Queued and running jobs keep their files until completion. Raw files are removed independently of subscription results, which follow `ANTARES_TOKEN_RETENTION`.
 
 ## Subscription stream
 
@@ -39,6 +49,6 @@ Routes, bodies, limits and errors are specified in [`openapi.yaml`](openapi.yaml
 
 - `GET /targets/info` takes a name (resolved through Shaula) or a position (matched to the nearest SIMBAD object, no Shaula involved). It queries SIMBAD and the NASA Exoplanet Archive from the server (never from the browser) and caches each star for `ANTARES_CATALOG_TTL`. A service that is down only leaves its fields out; the answer is `503` when both are down. Lookups cover KIC and TIC stars fully; EPIC stars get SIMBAD details only.
 - Until a job is `running`, keep a WebSocket open or poll the snapshot: a waiting job with nobody connected or polling for longer than `ANTARES_PROMOTION_GRACE` is dropped.
-- Features are cached per star, extraction parameters and Shaula version; a new Shaula version supersedes (never deletes) older entries, and TESS entries expire after `ANTARES_TESS_TTL`. Predictions are cached per features and model run. A failed or stalled job writes nothing; features survive a later prediction failure.
+- Archive features are cached per star, extraction parameters and Shaula version; a new Shaula version supersedes (never deletes) older entries, and TESS entries expire after `ANTARES_TESS_TTL`. Predictions are cached per features and model run. A failed or stalled job writes nothing; features survive a later prediction failure.
 - On shutdown, queued jobs stay queued; the next start fails every unfinished job with `interrupted by an API restart; resubmit`. Tokens issued before the restart keep working and report that state.
 - A timeout or stall abandons the upstream call from the Go side only; the Python worker keeps running to completion.

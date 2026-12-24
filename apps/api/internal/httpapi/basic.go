@@ -16,7 +16,7 @@ func (a *API) health(w http.ResponseWriter, _ *http.Request) {
 		return v
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":         "ok",
+		"status": "ok", "upload_bytes": a.cfg.UploadBytes,
 		"ready":          shaula != "" && fang != "",
 		"shaula_version": orUnknown(shaula),
 		"fang_version":   orUnknown(fang),

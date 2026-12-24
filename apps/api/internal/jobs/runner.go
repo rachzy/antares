@@ -47,6 +47,7 @@ type TargetInfo struct {
 // Payload is a job's request, stored as Job.Request. RunID is the model run picked at submission
 // and StarID labels the prediction rows; both only matter to analyze jobs.
 type Payload struct {
+	UploadID string              `json:"upload_id,omitempty"`
 	Target   TargetInfo          `json:"target"`
 	TargetID int64               `json:"target_id"`
 	Params   cache.ExtractParams `json:"params"`
@@ -57,6 +58,7 @@ type Payload struct {
 // Result is a job's output, also returned directly on a cache hit. Cached reports that the features
 // came from the cache; the model fields are empty for extract jobs.
 type Result struct {
+	Source        string           `json:"source,omitempty"`
 	Target        TargetInfo       `json:"target"`
 	Cached        bool             `json:"cached"`
 	ShaulaVersion string           `json:"shaula_version"`
@@ -70,6 +72,7 @@ type Result struct {
 // scores them with Fang and caches the predictions, publishing progress to the job's room.
 // ShaulaVersion supplies the version to cache under when an extraction does not report one.
 type Runner struct {
+	Uploads       *Uploads
 	Jobs          Store
 	Features      cache.FeatureCache
 	Predictions   cache.PredictionCache
@@ -154,6 +157,7 @@ func (e *execution) watchStall(ctx context.Context, cancel context.CancelCauseFu
 // parent is cancelled; any failure is recorded on the job and published as an error event with a
 // client-safe message.
 func (r *Runner) Execute(parent context.Context, jobID string) {
+	defer r.Uploads.Release(jobID)
 	room := r.Hub.Room(jobID)
 	defer room.Close()
 
@@ -203,6 +207,7 @@ func (r *Runner) Execute(parent context.Context, jobID string) {
 
 // Drop marks a queued job as dropped with message, publishes it and closes the room.
 func (r *Runner) Drop(ctx context.Context, jobID, message string) {
+	defer r.Uploads.Release(jobID)
 	room := r.Hub.Room(jobID)
 	if err := r.Jobs.Finish(ctx, jobID, StateDropped, nil, message, r.Clock()); err != nil {
 		r.Log.Error("record drop", "job", jobID, "error", err)
@@ -270,7 +275,7 @@ func (r *Runner) work(ctx context.Context, e *execution, job Job) (Result, error
 		return Result{}, fmt.Errorf("bad job payload: %w", err)
 	}
 
-	set, err := r.Shaula.Extract(ctx, upstream.ExtractRequest{
+	req := upstream.ExtractRequest{
 		Target:       p.Target.Designation,
 		Mission:      p.Params.Mission,
 		SigmaClip:    p.Params.SigmaClip,
@@ -279,7 +284,16 @@ func (r *Runner) work(ctx context.Context, e *execution, job Job) (Result, error
 		Exptime:      p.Params.Exptime,
 		UseTLS:       p.Params.UseTLS,
 		MaskEclipses: p.Params.MaskEclipses,
-	}, e.onProgress)
+	}
+	if p.UploadID != "" {
+		file, err := r.Uploads.open(job.ID)
+		if err != nil {
+			return Result{}, err
+		}
+		defer file.Close()
+		req.File = file
+	}
+	set, err := r.Shaula.Extract(ctx, req, e.onProgress)
 	if err != nil {
 		return Result{}, &upstreamFailure{service: "pipeline", err: err}
 	}
@@ -289,6 +303,12 @@ func (r *Runner) work(ctx context.Context, e *execution, job Job) (Result, error
 		version = r.ShaulaVersion()
 	}
 	rows := cache.SanitizeRows(set.Rows)
+	if p.UploadID != "" {
+		if set.Target != p.Target.Designation || set.Mission != p.Params.Mission {
+			return Result{}, errors.New("unexpected uploaded target")
+		}
+		return Result{Source: "upload", Target: p.Target, ShaulaVersion: version, Features: rows}, nil
+	}
 	now := r.Clock()
 	// Cache the features before scoring, so a later prediction failure still leaves them for the
 	// next request.

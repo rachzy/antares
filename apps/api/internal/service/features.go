@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"antares/api/internal/jobs"
@@ -27,11 +28,21 @@ func (s *Service) LatestFeatures(ctx context.Context, in ResolveInput) (Features
 }
 
 // LatestFeaturesByToken returns the most recent features extracted for the star of a subscription's
-// job, which may be newer than that job's own result.
+// archive job. An upload subscription can see only the result of that specific job.
 func (s *Service) LatestFeaturesByToken(ctx context.Context, token string) (FeaturesView, error) {
 	job, err := s.jobByToken(ctx, token)
 	if err != nil {
 		return FeaturesView{}, err
+	}
+	if job.TargetID == 0 {
+		if job.State != jobs.StateDone || job.FinishedAt == nil {
+			return FeaturesView{}, errf(KindNotFound, "uploaded features are not available")
+		}
+		var result jobs.Result
+		if err := json.Unmarshal(job.Result, &result); err != nil {
+			return FeaturesView{}, errf(KindInternal, "decode uploaded result: %v", err)
+		}
+		return FeaturesView{Target: result.Target, ShaulaVersion: result.ShaulaVersion, CreatedAt: *job.FinishedAt, Features: result.Features}, nil
 	}
 	target, ok, err := s.Targets.ByID(ctx, job.TargetID)
 	if err != nil {

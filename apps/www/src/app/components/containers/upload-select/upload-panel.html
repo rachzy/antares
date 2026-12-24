@@ -1,0 +1,224 @@
+@let s = state();
+@let empty = s.phase === 'empty' || s.phase === 'drag';
+@let failed = s.phase === 'failed';
+@let rejected = s.phase === 'rejected';
+@let opening = s.phase === 'opening';
+@let validating = s.phase === 'validating' || opening;
+<input
+  #picker
+  type="file"
+  class="hidden"
+  accept=".fits"
+  (change)="pick(picker)"
+/>
+@if (!empty || !home()) {
+  <div [attr.role]="failed || rejected ? 'alert' : 'status'">
+    <h2
+      [class]="
+        home() ? 'text-sm font-medium' : 'font-serif text-2xl font-semibold'
+      "
+    >
+      @if (opening) {
+        <ng-icon
+          name="lucideLoader2"
+          class="animate-spin align-middle motion-reduce:animate-none"
+        />
+        Opening star…
+      } @else {
+        {{
+          empty
+            ? 'Upload a light curve'
+            : failed
+              ? 'Upload interrupted'
+              : rejected
+                ? 'This file can’t be used'
+                : validating
+                  ? 'Validating your file'
+                  : 'Uploading your file'
+        }}
+      }
+    </h2>
+    <p class="text-muted-foreground text-sm">
+      @if (empty) {
+        Use a Kepler, K2 or TESS light curve you already have.
+      } @else if (failed || rejected) {
+        {{ s.error }}
+      } @else if (opening) {
+        All five checks passed.
+      } @else if (validating) {
+        {{
+          home()
+            ? 'The Select page opens when every check passes.'
+            : 'Checking that Antares can search it for transits.'
+        }}
+      } @else {
+        Validation starts when the upload finishes.
+      }
+    </p>
+  </div>
+}
+@if (empty) {
+  <div
+    class="flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-8 text-center transition-colors motion-reduce:transition-none"
+    [class]="
+      s.phase === 'drag' ? 'border-primary bg-primary/10' : 'border-input'
+    "
+    (dragover)="$event.preventDefault(); dragging.emit(true)"
+    (dragleave)="dragging.emit(false)"
+    (drop)="drop($event)"
+  >
+    <ng-icon
+      name="lucideUpload"
+      size="24"
+      [class]="s.phase === 'drag' ? 'text-primary' : 'text-muted-foreground'"
+    />
+    <p class="text-sm font-medium">
+      {{ s.phase === 'drag' ? 'Drop to upload' : 'Drop a .fits file here' }}
+    </p>
+    <button hlmBtn type="button" (click)="picker.click()">Choose file</button>
+  </div>
+  @if (s.error) {
+    <p role="alert" class="text-destructive wrap-anywhere text-sm">
+      {{ s.error }}
+    </p>
+  }
+  <p class="text-muted-foreground text-xs">
+    One light curve file, up to {{ limitLabel() }}. From MAST, pick the file
+    ending in <span class="text-foreground font-mono">_llc.fits</span> (Kepler,
+    K2) or <span class="text-foreground font-mono">_lc.fits</span> (TESS).
+  </p>
+} @else {
+  <div
+    class="border-border bg-secondary flex items-center gap-3 rounded-lg border p-3"
+  >
+    <ng-icon
+      name="lucideFile"
+      size="18"
+      class="text-muted-foreground shrink-0"
+    />
+    <div class="min-w-0 flex-1">
+      <p class="truncate font-mono text-xs" [title]="s.name">{{ s.name }}</p>
+      <p class="text-muted-foreground mt-0.5 text-xs tabular-nums">
+        {{ mb(s.size ?? 0) }} MB
+        @if (validating) {
+          · uploaded
+        } @else if (rejected) {
+          · failed check {{ s.step }} of 5
+        } @else if (failed) {
+          · not uploaded
+        }
+      </p>
+    </div>
+  </div>
+  @if (!rejected) {
+    <div class="flex flex-col gap-2">
+      <hlm-progress
+        [value]="percent()"
+        [attr.aria-label]="validating ? 'Validation' : 'Upload'"
+        class="h-1.5"
+      >
+        <div
+          hlmProgressIndicator
+          class="rounded-full motion-reduce:transition-none"
+          [class.bg-destructive]="failed"
+        ></div>
+      </hlm-progress>
+      <div
+        class="text-muted-foreground flex justify-between text-xs tabular-nums"
+      >
+        @if (validating) {
+          <span>Check {{ s.step }} of 5</span>
+        } @else {
+          <span
+            >{{ failed ? 'Stopped at ' : '' }}{{ mb(s.loaded ?? 0) }} of
+            {{ mb(s.size ?? 0) }} MB</span
+          ><span>{{ percent() }}%</span>
+        }
+      </div>
+    </div>
+  }
+  @if (s.step; as step) {
+    <ul aria-live="polite" class="flex flex-col gap-2.5 text-sm">
+      @for (check of checks; track check.label; let i = $index) {
+        @let passed = opening || i + 1 < step;
+        @let current = !opening && i + 1 === step;
+        <li class="text-muted-foreground flex items-center gap-2.5">
+          <ng-icon
+            size="16"
+            [name]="
+              passed
+                ? 'lucideCheck'
+                : current
+                  ? rejected
+                    ? 'lucideCircleX'
+                    : 'lucideLoader2'
+                  : 'lucideCircle'
+            "
+            [class]="
+              current
+                ? rejected
+                  ? 'text-destructive'
+                  : 'text-primary animate-spin motion-reduce:animate-none'
+                : ''
+            "
+          />
+          <span class="min-w-0 flex-1">
+            <span [class]="current ? 'font-medium text-foreground' : ''">{{
+              check.label
+            }}</span>
+            @if (current && rejected) {
+              <button
+                type="button"
+                class="text-muted-foreground inline-flex size-6 items-center justify-center rounded-full align-middle focus-visible:ring-2"
+                [attr.aria-label]="'Help for ' + check.label"
+                [hlmTooltip]="check.help"
+                [showDelay]="100"
+                #hint
+                (click)="hint.focus()"
+              >
+                <ng-icon name="lucideCircleHelp" size="16" />
+              </button>
+            }
+          </span>
+          <span class="text-xs">{{
+            passed
+              ? 'Passed'
+              : current
+                ? rejected
+                  ? 'Failed'
+                  : 'Checking'
+                : rejected
+                  ? 'Not checked'
+                  : 'Waiting'
+          }}</span>
+        </li>
+      }
+    </ul>
+  }
+  @if (!opening) {
+    <div class="bg-card sticky bottom-0 flex flex-wrap justify-end gap-2 py-1">
+      @if (failed || rejected) {
+        <button
+          hlmBtn
+          type="button"
+          [variant]="failed ? 'outline' : 'default'"
+          (click)="picker.click()"
+        >
+          Choose another file
+        </button>
+        @if (failed) {
+          <button hlmBtn type="button" (click)="retry.emit()">Try again</button>
+        }
+      } @else {
+        <button
+          hlmBtn
+          variant="outline"
+          type="button"
+          (click)="cancelled.emit()"
+        >
+          Cancel
+        </button>
+      }
+    </div>
+  }
+}

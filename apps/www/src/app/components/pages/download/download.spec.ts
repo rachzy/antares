@@ -43,6 +43,7 @@ describe('Download', () => {
           provide: RunStore,
           useValue: {
             extract,
+            upload: signal(null),
             retry,
             downloadDone: computed(
               () =>
