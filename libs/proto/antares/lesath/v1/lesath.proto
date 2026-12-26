@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+package antares.lesath.v1;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/rachzy/antares/libs/proto/gen/go/antares/lesath/v1;lesathv1";
+
+// Checks planet candidates against the Gaia archive for signs of an impostor. A
+// warning never rejects a candidate, and "nothing found" is never evidence for a
+// planet. This service holds no job state or queue, only a cache of Gaia files.
+service Lesath {
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
+  // Streams progress, then exactly one result. UNAVAILABLE means an archive did
+  // not answer: retry later, and never show or store it as an answer.
+  rpc CheckCandidates(CheckCandidatesRequest) returns (stream CheckCandidatesEvent);
+}
+
+message GetVersionRequest {}
+
+// Answers depend on rules_version and gaia_release: key stored answers on both.
+message GetVersionResponse {
+  string library_version = 1;
+  string service_version = 2;
+  string rules_version = 3;
+  string gaia_release = 4;
+}
+
+// Leave a value out when it is unknown. Without both uncertainties the neighbour
+// check can still warn, but cannot clear a neighbour able to fake the dip.
+message Candidate {
+  double period_days = 1;
+  // Time of one dip as a full Julian date (BJD), not Shaula's shortened one.
+  // Send it as measured, never moved to another dip.
+  double t0_bjd = 2;
+  optional double duration_hours = 3;
+  // Fraction of the light lost, not percent or ppm.
+  optional double depth = 4;
+  optional double period_error_days = 5;
+  optional double t0_error_days = 6;
+}
+
+message CheckCandidatesRequest {
+  int64 tic_id = 1;
+  repeated Candidate candidates = 2;
+}
+
+message Progress {
+  string stage = 1;
+  string message = 2;
+  // Of the current message, not of the whole check.
+  bool has_fraction = 3;
+  double fraction = 4;
+}
+
+enum Answer {
+  ANSWER_UNSPECIFIED = 0;
+  ANSWER_WARNING = 1;
+  ANSWER_NOTHING_FOUND = 2;
+  ANSWER_NOT_ENOUGH_DATA = 3;
+}
+
+message CheckResult {
+  Answer answer = 1;
+  string reason = 2;
+  // The values behind the answer, for example swing_km_s.
+  google.protobuf.Struct numbers = 3;
+}
+
+message CandidateResult {
+  Answer answer = 1;
+  CheckResult orbit = 2;
+  CheckResult swing = 3;
+  CheckResult neighbour = 4;
+}
+
+message StarResult {
+  string star = 1;
+  // 19 digits, too many for a JSON number. Empty when the star was not found in Gaia.
+  string gaia_source_id = 2;
+  string gaia_release = 3;
+  string rules_version = 4;
+  string library_version = 5;
+  // One per requested candidate, in the same order.
+  repeated CandidateResult candidates = 6;
+}
+
+message CheckCandidatesEvent {
+  oneof event {
+    Progress progress = 1;
+    StarResult result = 2;
+  }
+}
