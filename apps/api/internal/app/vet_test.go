@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"antares/api/internal/hub"
 	"antares/api/internal/upstream"
@@ -81,5 +82,43 @@ func TestAnalysesWorkWithoutLesath(t *testing.T) {
 		if last := g.follow(t, "/vet"); last.Type != hub.TypeError {
 			t.Fatalf("vet ended with %+v, want an error", last)
 		}
+	}
+}
+
+func TestAbandonedChecksAreDroppedAndShutdownInterruptsARunningOne(t *testing.T) {
+	g := newRig(t, map[string]string{"ANTARES_MAX_VET_ACTIVE": "1"}, tessStar)
+	g.lesath.CheckFn = func(ctx context.Context, _ upstream.CheckRequest, _ func(upstream.Progress)) (upstream.StarCheck, error) {
+		<-ctx.Done()
+		return upstream.StarCheck{}, ctx.Err()
+	}
+	submit := func(extra string) string {
+		t.Helper()
+		body := `{"query":"Star","mission":"TESS"` + extra + `}`
+		if code, out := g.post(t, "/analyze", body); code == 202 {
+			drain(g.dial(t, out["subscription_path"].(string)))
+		}
+		code, out := g.post(t, "/vet", body)
+		if code != 202 {
+			t.Fatalf("vet = %d %v", code, out)
+		}
+		return out["subscription_path"].(string)
+	}
+	g.fang.Runs = []upstream.Run{{RunID: "b"}, {RunID: "a"}}
+	running, waiting := submit(""), submit(`,"run_id":"a"`)
+
+	time.Sleep(120 * time.Millisecond) // longer than the rig's promotion grace
+	g.app.Tick(context.Background())
+	if _, view := g.get(t, waiting); view["state"] != "dropped" {
+		t.Errorf("unwatched queued check = %v", view)
+	}
+	if _, view := g.get(t, running); view["state"] != "running" {
+		t.Errorf("running check = %v; it must not be dropped", view)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	_ = g.app.Shutdown(ctx)
+	if _, view := g.get(t, running); view["state"] != "failed" || view["error"] != "interrupted: the API is shutting down" {
+		t.Errorf("after shutdown = %v", view)
 	}
 }
