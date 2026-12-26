@@ -68,6 +68,7 @@ services:
     environment:
       ANTARES_SHAULA_ADDR: shaula:50051
       ANTARES_FANG_ADDR: fang:50052
+      ANTARES_LESATH_ADDR: lesath:50053
       ANTARES_ALLOWED_ORIGINS: ${ANTARES_ALLOWED_ORIGINS:-http://localhost:${WWW_PORT:-8080},http://127.0.0.1:${WWW_PORT:-8080}}
     volumes:
       - antares-api-data:/var/lib/antares

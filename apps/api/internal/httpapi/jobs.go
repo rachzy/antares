@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"antares/api/internal/jobs"
 	"antares/api/internal/service"
 )
 
@@ -35,8 +34,8 @@ func (r extractRequest) input() service.ExtractInput {
 }
 
 type doneBody struct {
-	Status string       `json:"status"`
-	Result *jobs.Result `json:"result"`
+	Status string `json:"status"`
+	Result any    `json:"result"`
 }
 
 type queuedBody struct {
@@ -69,15 +68,19 @@ func (a *API) submit(w http.ResponseWriter, r *http.Request, call func(context.C
 		writeJSON(w, http.StatusOK, doneBody{Status: "done", Result: outcome.Result})
 		return
 	}
+	writeQueued(w, outcome.Token, outcome.Position)
+}
+
+func writeQueued(w http.ResponseWriter, token string, position int) {
 	status := "queued"
 	// Position 0 means the job already has a slot.
-	if outcome.Position == 0 {
+	if position == 0 {
 		status = "running"
 	}
 	writeJSON(w, http.StatusAccepted, queuedBody{
 		Status:           status,
-		Token:            outcome.Token,
-		SubscriptionPath: "/subscription/" + outcome.Token,
-		Position:         outcome.Position,
+		Token:            token,
+		SubscriptionPath: "/subscription/" + token,
+		Position:         position,
 	})
 }

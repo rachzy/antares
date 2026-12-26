@@ -138,7 +138,11 @@ func (s *Service) Status(ctx context.Context, token string) (SubscriptionView, e
 		view.LastSeq = lastMilestone
 	}
 	if job.State == jobs.StateQueued {
-		view.Position, _ = s.Sched.Position(job.ID)
+		sched := s.Sched
+		if job.Kind == jobs.KindVet {
+			sched = s.VetSched
+		}
+		view.Position, _ = sched.Position(job.ID)
 	}
 	return view, nil
 }

@@ -18,12 +18,16 @@ type Config struct {
 	DBPath string
 	// UploadBytes limits one uncompressed FITS request.
 	UploadBytes int
-	// ShaulaAddr and FangAddr are the gRPC addresses of the private services.
+	// ShaulaAddr, FangAddr and LesathAddr are the gRPC addresses of the private services. Lesath is
+	// optional: without it only the Gaia check is unavailable.
 	ShaulaAddr string
 	FangAddr   string
-	// MaxActive is how many jobs may run at once.
+	LesathAddr string
+	// MaxActive is how many extract and analyze jobs may run at once.
 	MaxActive int
-	// MaxQueue is how many jobs may wait for a slot; with 0, a submission is rejected whenever
+	// MaxVetActive is how many Gaia checks may run at once, apart from MaxActive.
+	MaxVetActive int
+	// MaxQueue is how many jobs may wait for a slot in each of the two queues; with 0, a submission is rejected whenever
 	// every slot is busy.
 	MaxQueue int
 	// PromotionGrace is how long after its last poll or disconnect a queued job still counts as
@@ -98,7 +102,9 @@ func Load(getenv func(string) string) (Config, error) {
 		DBPath:           text("ANTARES_DB_PATH", "antares.db"),
 		ShaulaAddr:       text("ANTARES_SHAULA_ADDR", "127.0.0.1:50051"),
 		FangAddr:         text("ANTARES_FANG_ADDR", "127.0.0.1:50052"),
+		LesathAddr:       text("ANTARES_LESATH_ADDR", "127.0.0.1:50053"),
 		MaxActive:        number("ANTARES_MAX_ACTIVE", 2),
+		MaxVetActive:     number("ANTARES_MAX_VET_ACTIVE", 2),
 		MaxQueue:         number("ANTARES_MAX_QUEUE", 50),
 		PromotionGrace:   duration("ANTARES_PROMOTION_GRACE", 30*time.Second),
 		JobTimeout:       duration("ANTARES_JOB_TIMEOUT", 60*time.Minute),
@@ -128,6 +134,7 @@ func Load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("ANTARES_UPLOAD_BYTES must be between 1 and 50000000"))
 	}
 	positive("ANTARES_MAX_ACTIVE", cfg.MaxActive >= 1)
+	positive("ANTARES_MAX_VET_ACTIVE", cfg.MaxVetActive >= 1)
 	positive("ANTARES_RING_SIZE", cfg.RingSize >= 1)
 	positive("ANTARES_CONN_BUFFER", cfg.ConnBuffer >= 1)
 	positive("ANTARES_MAX_QUEUE", cfg.MaxQueue >= 0)

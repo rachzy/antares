@@ -5,7 +5,7 @@ info:
   description: |
     The public surface of Antares. It resolves stars, answers from caches when it can, queues
     feature extractions otherwise, streams their progress over WebSockets, and calls the private
-    Shaula (feature extraction) and Fang (classifier) services.
+    Shaula (feature extraction), Fang (classifier) and Lesath (Gaia check) services.
 
     Except for raw FITS uploads, requests use strict JSON. Unknown fields, trailing data and wrong types are a `400`,
     and JSON bodies over 1 MiB are a `413`. Errors before streaming use the envelope
@@ -402,6 +402,58 @@ paths:
         '503':
           $ref: '#/components/responses/UnavailableOrBusy'
 
+  /vet:
+    post:
+      tags: [jobs]
+      operationId: vet
+      summary: Check the likely planets of a saved analysis against Gaia
+      description: |
+        Looks for signs in Gaia DR4 that a candidate is an impostor: a heavy companion, or a
+        neighbouring star that dims. Send the star and settings given to `/analyze`; `run_id` is the
+        `model_run_id` of the result (default: the newest run). The API reads the candidates from its
+        saved scores and checks those Fang marked `POTENTIAL`. TESS stars only.
+
+        A `warning` never rejects a candidate and changes no score. `nothing_found` is not evidence
+        for a planet. An archive that does not answer fails the job and is never saved as an answer.
+
+        Saved answers are a `200`. Otherwise a job is queued, in a queue of its own, and its result is
+        a `VetResult`. A `404` can also mean that no analysis is saved for these settings.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VetRequest'
+            example: { query: TIC 291555748, mission: TESS }
+      responses:
+        '200':
+          description: Every answer was saved, or there was no candidate to check; no job ran.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, result]
+                properties:
+                  status:
+                    type: string
+                    const: done
+                  result:
+                    $ref: '#/components/schemas/VetResult'
+        '202':
+          $ref: '#/components/responses/Queued'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/UnavailableOrBusy'
+
   /subscription/{token}:
     get:
       tags: [jobs]
@@ -420,7 +472,7 @@ paths:
         - name: token
           in: path
           required: true
-          description: The subscription token returned by `/pipeline/extract` or `/analyze`. It is the credential for the job.
+          description: The subscription token returned by `/pipeline/extract`, `/analyze` or `/vet`. It is the credential for the job.
           schema:
             type: string
             pattern: '^[A-Za-z0-9_-]{43}$'
@@ -713,6 +765,43 @@ components:
           type: string
           description: '`/analyze` only: copied into every prediction row (default `unknown`), at most 200 bytes (UTF-8). Validated on both routes.'
 
+    VetRequest:
+      type: object
+      additionalProperties: false
+      description: The star and settings as given to `/analyze`. `mission` must be `TESS`.
+      required: [mission]
+      properties:
+        query:
+          $ref: '#/components/schemas/Query'
+        ra_deg:
+          $ref: '#/components/schemas/RA'
+        dec_deg:
+          $ref: '#/components/schemas/Dec'
+        mission:
+          $ref: '#/components/schemas/Mission'
+        sigma_clip:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 50
+          default: 5
+        download_all:
+          type: boolean
+          default: false
+        author:
+          type: string
+        exptime:
+          type: string
+        use_tls:
+          type: boolean
+          default: false
+        mask_eclipses:
+          type: boolean
+          default: false
+        run_id:
+          type: string
+          description: The `model_run_id` whose scores to read (default, the newest run).
+
     PredictRequest:
       type: object
       additionalProperties: false
@@ -954,6 +1043,73 @@ components:
           items:
             $ref: '#/components/schemas/PredictionRow'
 
+    GaiaAnswer:
+      type: string
+      enum: [warning, nothing_found, not_enough_data]
+
+    GaiaCheck:
+      type: object
+      required: [answer, reason, numbers]
+      properties:
+        answer:
+          $ref: '#/components/schemas/GaiaAnswer'
+        reason:
+          type: string
+        numbers:
+          type: [object, 'null']
+          additionalProperties: true
+          description: The values behind the answer, for example `swing_km_s`.
+
+    VetResult:
+      type: object
+      description: The outcome of a Gaia check. The Gaia fields are absent when there was nothing to check.
+      required: [target, cached, model_run_id, candidates]
+      properties:
+        target:
+          $ref: '#/components/schemas/Target'
+        cached:
+          type: boolean
+          description: '`true` when every answer was saved earlier.'
+        model_run_id:
+          type: string
+          description: The run whose scores chose the candidates.
+        gaia_source_id:
+          type: string
+          description: 19 digits, too many for a JSON number. Absent when the star was not found in Gaia.
+        gaia_release:
+          type: string
+          example: Gaia DR4
+        rules_version:
+          type: string
+          description: The version of the limits behind the answers.
+        candidates:
+          type: array
+          description: The checked candidates. One without a usable period or dip time is left out.
+          items:
+            type: object
+            required:
+              [index, period_days, t0_bjd, answer, orbit, swing, neighbour]
+            properties:
+              index:
+                type: integer
+                minimum: 0
+                description: The candidate's place in the `predictions` of the analysis.
+              period_days:
+                type: number
+                format: double
+              t0_bjd:
+                type: number
+                format: double
+                description: Time of a dip as a full Julian date (the row's `t0` plus 2457000).
+              answer:
+                $ref: '#/components/schemas/GaiaAnswer'
+              orbit:
+                $ref: '#/components/schemas/GaiaCheck'
+              swing:
+                $ref: '#/components/schemas/GaiaCheck'
+              neighbour:
+                $ref: '#/components/schemas/GaiaCheck'
+
     DoneBody:
       type: object
       required: [status, result]
@@ -1003,7 +1159,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [extract, analyze]
+          enum: [extract, analyze, vet]
         state:
           type: string
           enum: [queued, running, done, failed, dropped]
@@ -1015,8 +1171,10 @@ components:
           type: string
           description: Present only for a failed or dropped job.
         result:
-          $ref: '#/components/schemas/Result'
-          description: Present only once the job is done.
+          oneOf:
+            - $ref: '#/components/schemas/Result'
+            - $ref: '#/components/schemas/VetResult'
+          description: Present only once the job is done. A `VetResult` when `kind` is `vet`.
         milestones:
           type: array
           items:

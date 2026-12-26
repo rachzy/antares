@@ -69,7 +69,8 @@ type Result struct {
 }
 
 // Runner executes jobs: it extracts features with Shaula and caches them, then for analyze jobs
-// scores them with Fang and caches the predictions, publishing progress to the job's room.
+// scores them with Fang and caches the predictions, publishing progress to the job's room. Vet jobs
+// only use Lesath and GaiaChecks.
 // ShaulaVersion supplies the version to cache under when an extraction does not report one.
 type Runner struct {
 	Uploads       *Uploads
@@ -79,6 +80,8 @@ type Runner struct {
 	Hub           *hub.Hub
 	Shaula        upstream.Shaula
 	Fang          upstream.Fang
+	Lesath        upstream.Lesath
+	GaiaChecks    cache.GaiaCheckCache
 	Clock         func() time.Time
 	Log           *slog.Logger
 	JobTimeout    time.Duration
@@ -259,13 +262,16 @@ func (r *Runner) internal(jobID string, err error) string {
 	return internalMessage
 }
 
-func (r *Runner) guarded(ctx context.Context, e *execution, job Job) (result Result, err error) {
+func (r *Runner) guarded(ctx context.Context, e *execution, job Job) (result any, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			r.Log.Error("job panicked", "job", job.ID, "panic", recovered)
 			err = errors.New(internalMessage)
 		}
 	}()
+	if job.Kind == KindVet {
+		return r.vet(ctx, e, job)
+	}
 	return r.work(ctx, e, job)
 }
 

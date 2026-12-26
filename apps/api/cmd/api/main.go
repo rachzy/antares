@@ -1,5 +1,5 @@
-// Command api serves the Antares public HTTP API in front of the private Shaula and Fang gRPC
-// services. It reads its settings from ANTARES_* environment variables (see internal/config), exits
+// Command api serves the Antares public HTTP API in front of the private Shaula, Fang and
+// Lesath gRPC services. It reads its settings from ANTARES_* environment variables (see internal/config), exits
 // with status 2 on invalid configuration, and shuts down gracefully on SIGINT or SIGTERM.
 package main
 
@@ -55,8 +55,13 @@ func run(log *slog.Logger, cfg config.Config) error {
 		return err
 	}
 	defer fangConn.Close()
+	lesathConn, err := upstream.Dial(cfg.LesathAddr)
+	if err != nil {
+		return err
+	}
+	defer lesathConn.Close()
 
-	application, err := app.New(ctx, cfg, db, upstream.NewShaula(shaulaConn), upstream.NewFang(fangConn), log)
+	application, err := app.New(ctx, cfg, db, upstream.NewShaula(shaulaConn), upstream.NewFang(fangConn), upstream.NewLesath(lesathConn), log)
 	if err != nil {
 		return err
 	}
@@ -70,7 +75,7 @@ func run(log *slog.Logger, cfg config.Config) error {
 	}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.ListenAndServe() }()
-	log.Info("listening", "addr", cfg.Addr, "shaula", cfg.ShaulaAddr, "fang", cfg.FangAddr)
+	log.Info("listening", "addr", cfg.Addr, "shaula", cfg.ShaulaAddr, "fang", cfg.FangAddr, "lesath", cfg.LesathAddr)
 
 	select {
 	case err := <-serveErr:

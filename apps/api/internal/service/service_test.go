@@ -29,9 +29,12 @@ type env struct {
 	db      *sql.DB
 	shaula  *fake.Shaula
 	fang    *fake.Fang
+	lesath  *fake.Lesath
 	cfg     config.Config
 	started chan string
-	hold    chan struct{}
+	// vetStarted receives the ids of started vet jobs.
+	vetStarted chan string
+	hold       chan struct{}
 }
 
 func newEnv(t *testing.T, setup func(e *env)) *env {
@@ -41,28 +44,33 @@ func newEnv(t *testing.T, setup func(e *env)) *env {
 		t.Fatal(err)
 	}
 	e := &env{
-		db:      testdb.Open(t),
-		shaula:  &fake.Shaula{},
-		fang:    &fake.Fang{},
-		cfg:     cfg,
-		started: make(chan string, 64),
-		hold:    make(chan struct{}),
+		db:         testdb.Open(t),
+		shaula:     &fake.Shaula{},
+		fang:       &fake.Fang{},
+		lesath:     &fake.Lesath{},
+		cfg:        cfg,
+		started:    make(chan string, 64),
+		vetStarted: make(chan string, 64),
+		hold:       make(chan struct{}),
 	}
 	if setup != nil {
 		setup(e)
 	}
 
 	h := hub.New(e.cfg.RingSize, e.cfg.ConnBuffer, time.Now)
-	sched := jobs.NewScheduler(jobs.SchedulerOptions{
-		MaxActive: e.cfg.MaxActive, MaxQueue: e.cfg.MaxQueue, Grace: e.cfg.PromotionGrace,
-		Present: func(id string, grace time.Duration) bool {
-			room, ok := h.Lookup(id)
-			return ok && room.Present(grace)
-		},
-		Run:      func(id string) { e.started <- id; <-e.hold },
-		Dropped:  func(string) {},
-		Position: func(string, int) {},
-	})
+	newSched := func(slots int, started chan string) *jobs.Scheduler {
+		return jobs.NewScheduler(jobs.SchedulerOptions{
+			MaxActive: slots, MaxQueue: e.cfg.MaxQueue, Grace: e.cfg.PromotionGrace,
+			Present: func(id string, grace time.Duration) bool {
+				room, ok := h.Lookup(id)
+				return ok && room.Present(grace)
+			},
+			Run:      func(id string) { started <- id; <-e.hold },
+			Dropped:  func(string) {},
+			Position: func(string, int) {},
+		})
+	}
+	sched, vetSched := newSched(e.cfg.MaxActive, e.started), newSched(e.cfg.MaxVetActive, e.vetStarted)
 	e.svc = &service.Service{
 		Targets:     store.Targets{DB: e.db},
 		Features:    cache.FeatureCache{DB: e.db},
@@ -70,6 +78,9 @@ func newEnv(t *testing.T, setup func(e *env)) *env {
 		Jobs:        jobs.Store{DB: e.db},
 		Hub:         h,
 		Sched:       sched,
+		VetSched:    vetSched,
+		GaiaChecks:  cache.GaiaCheckCache{DB: e.db},
+		Lesath:      e.lesath,
 		Shaula:      e.shaula,
 		Fang:        e.fang,
 		Clock:       time.Now,
@@ -79,6 +90,7 @@ func newEnv(t *testing.T, setup func(e *env)) *env {
 	t.Cleanup(func() {
 		close(e.hold)
 		sched.Wait()
+		vetSched.Wait()
 	})
 	return e
 }
