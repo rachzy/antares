@@ -86,7 +86,20 @@ func (l *lesathClient) Version(ctx context.Context) (GaiaVersion, error) {
 	if err != nil {
 		return GaiaVersion{}, mapError(ctx, err)
 	}
-	return GaiaVersion{Library: r.GetLibraryVersion(), Rules: r.GetRulesVersion(), Release: r.GetGaiaRelease()}, nil
+	return newGaiaVersion(r)
+}
+
+// newGaiaVersion refuses a version without rules or release, since saved answers are keyed on both.
+func newGaiaVersion(r interface {
+	GetLibraryVersion() string
+	GetRulesVersion() string
+	GetGaiaRelease() string
+}) (GaiaVersion, error) {
+	v := GaiaVersion{Library: r.GetLibraryVersion(), Rules: r.GetRulesVersion(), Release: r.GetGaiaRelease()}
+	if v.Rules == "" || v.Release == "" {
+		return GaiaVersion{}, &Error{Kind: KindInternal, Message: "the rules version or the Gaia release is missing"}
+	}
+	return v, nil
 }
 
 func (l *lesathClient) Check(ctx context.Context, req CheckRequest, onProgress func(Progress)) (StarCheck, error) {
@@ -122,6 +135,9 @@ func (l *lesathClient) Check(ctx context.Context, req CheckRequest, onProgress f
 			onProgress(progress)
 		}
 		if r := event.GetResult(); r != nil {
+			if result != nil {
+				return StarCheck{}, &Error{Kind: KindInternal, Message: "the check stream held more than one result"}
+			}
 			result = r
 		}
 	}
@@ -136,10 +152,11 @@ func (l *lesathClient) Check(ctx context.Context, req CheckRequest, onProgress f
 }
 
 func fromStarResult(r *lesathv1.StarResult) (StarCheck, error) {
-	out := StarCheck{
-		GaiaSourceID: r.GetGaiaSourceId(),
-		Version:      GaiaVersion{Library: r.GetLibraryVersion(), Rules: r.GetRulesVersion(), Release: r.GetGaiaRelease()},
+	version, err := newGaiaVersion(r)
+	if err != nil {
+		return StarCheck{}, err
 	}
+	out := StarCheck{GaiaSourceID: r.GetGaiaSourceId(), Version: version}
 	var failure error
 	answer := func(a lesathv1.Answer) string {
 		switch a {

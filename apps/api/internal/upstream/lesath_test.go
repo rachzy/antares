@@ -16,10 +16,14 @@ import (
 
 type fakeLesathServer struct {
 	lesathv1.UnimplementedLesathServer
-	check func(*lesathv1.CheckCandidatesRequest, grpc.ServerStreamingServer[lesathv1.CheckCandidatesEvent]) error
+	check   func(*lesathv1.CheckCandidatesRequest, grpc.ServerStreamingServer[lesathv1.CheckCandidatesEvent]) error
+	version *lesathv1.GetVersionResponse
 }
 
 func (f *fakeLesathServer) GetVersion(context.Context, *lesathv1.GetVersionRequest) (*lesathv1.GetVersionResponse, error) {
+	if f.version != nil {
+		return f.version, nil
+	}
 	return &lesathv1.GetVersionResponse{LibraryVersion: "0.1.0", ServiceVersion: "0.0.1", RulesVersion: "2", GaiaRelease: "Gaia DR4"}, nil
 }
 
@@ -55,6 +59,18 @@ func TestLesathVersionCarriesTheRulesAndTheRelease(t *testing.T) {
 	want := upstream.GaiaVersion{Library: "0.1.0", Rules: "2", Release: "Gaia DR4"}
 	if err != nil || got != want {
 		t.Fatalf("Version = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestLesathVersionMustNameTheRulesAndTheRelease(t *testing.T) {
+	for name, version := range map[string]*lesathv1.GetVersionResponse{
+		"no rules":   {LibraryVersion: "0.1.0", GaiaRelease: "Gaia DR4"},
+		"no release": {LibraryVersion: "0.1.0", RulesVersion: "2"},
+	} {
+		client := upstream.NewLesath(dial(t, func(s *grpc.Server) { lesathv1.RegisterLesathServer(s, &fakeLesathServer{version: version}) }))
+		if got, err := client.Version(context.Background()); err == nil {
+			t.Errorf("%s: Version = %+v, want an error", name, got)
+		}
 	}
 }
 
@@ -116,6 +132,20 @@ func TestCheckNeverTurnsAFailureIntoAnAnswer(t *testing.T) {
 		"no result": {func(*lesathv1.CheckCandidatesRequest, stream) error { return nil }, upstream.KindInternal},
 		"unset answer": {func(_ *lesathv1.CheckCandidatesRequest, s stream) error {
 			return s.Send(starResult(lesathv1.Answer_ANSWER_UNSPECIFIED))
+		}, upstream.KindInternal},
+		"two results": {func(_ *lesathv1.CheckCandidatesRequest, s stream) error {
+			_ = s.Send(starResult(lesathv1.Answer_ANSWER_WARNING))
+			return s.Send(starResult(lesathv1.Answer_ANSWER_NOTHING_FOUND))
+		}, upstream.KindInternal},
+		"no rules version": {func(_ *lesathv1.CheckCandidatesRequest, s stream) error {
+			event := starResult(lesathv1.Answer_ANSWER_WARNING)
+			event.GetResult().RulesVersion = ""
+			return s.Send(event)
+		}, upstream.KindInternal},
+		"no Gaia release": {func(_ *lesathv1.CheckCandidatesRequest, s stream) error {
+			event := starResult(lesathv1.Answer_ANSWER_WARNING)
+			event.GetResult().GaiaRelease = ""
+			return s.Send(event)
 		}, upstream.KindInternal},
 		"missing candidate": {func(_ *lesathv1.CheckCandidatesRequest, s stream) error {
 			event := starResult(lesathv1.Answer_ANSWER_WARNING)
