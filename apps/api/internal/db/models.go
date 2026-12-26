@@ -20,6 +20,18 @@ type FeatureCache struct {
 	SupersededAt  sql.NullString
 }
 
+type GaiaCheck struct {
+	ID             int64
+	TicID          int64
+	InputsJson     string
+	RulesVersion   string
+	GaiaRelease    string
+	LibraryVersion string
+	GaiaSourceID   string
+	CheckJson      string
+	CreatedAt      string
+}
+
 type Job struct {
 	ID          string
 	DedupeKey   string
