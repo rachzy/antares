@@ -68,6 +68,9 @@ const MISSIONS: Record<string, Mission> = {
   TIC: 'TESS',
 };
 
+export const missionOf = (star: Target): Mission | undefined =>
+  MISSIONS[star.catalog];
+
 const idle: Stage = {
   status: 'idle',
   token: null,
@@ -209,7 +212,7 @@ export const RunStore = signalStore(
         if (curve) return { upload_token: curve.token };
         const star = store.star();
         if (!star) return {};
-        const mission = MISSIONS[star.catalog];
+        const mission = missionOf(star);
         return {
           ra_deg: star.ra_deg,
           dec_deg: star.dec_deg,

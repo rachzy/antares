@@ -17,7 +17,7 @@ import { HlmAutocompleteImports } from '@spartan-ng/helm/autocomplete';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import type { Target } from '../../../api/api.types';
-import { RunStore } from '../../../stores/run.store';
+import { missionOf, RunStore } from '../../../stores/run.store';
 import { StarInfoStore } from '../../../stores/star-info.store';
 import { TargetStore } from '../../../stores/target.store';
 import type { ManualLookup } from '../../containers/manual-select/manual-query';
@@ -333,6 +333,6 @@ export class Select {
       return;
     }
     this.extracting.set(true);
-    this.targets.resolveByPosition(star.ra_deg, star.dec_deg);
+    this.targets.resolveByPosition(star.ra_deg, star.dec_deg, missionOf(star));
   }
 }

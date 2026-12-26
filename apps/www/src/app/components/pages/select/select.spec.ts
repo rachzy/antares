@@ -540,8 +540,24 @@ describe('Select', () => {
     const { button } = await hit();
     expect(resolveByPosition).not.toHaveBeenCalled();
     button('Extract lightcurve features')?.click();
-    expect(resolveByPosition).toHaveBeenCalledWith(star.ra_deg, star.dec_deg);
+    expect(resolveByPosition).toHaveBeenCalledWith(
+      star.ra_deg,
+      star.dec_deg,
+      'Kepler',
+    );
     expect(startExtract).not.toHaveBeenCalled();
+  });
+
+  it('looks a TESS star up in the TESS catalogue', async () => {
+    const { fixture, button } = await hit();
+    confirmed.set({ ...star, catalog: 'TIC', catalog_id: '1' });
+    await fixture.whenStable();
+    button('Extract lightcurve features')?.click();
+    expect(resolveByPosition).toHaveBeenCalledWith(
+      star.ra_deg,
+      star.dec_deg,
+      'TESS',
+    );
   });
 
   it('starts the extraction with the resolved star and moves to Download', async () => {
