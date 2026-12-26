@@ -108,8 +108,10 @@
                 <an-score-ranking
                   [rows]="rows()"
                   [selected]="selected()"
+                  [gaia]="gaiaAnswers()"
                   (picked)="selected.set($event)"
                 />
+                <an-gaia-status class="mt-2.5" />
               </div>
               <div hlmTabsContent="matrix">
                 <an-score-matrix [rows]="rows()" />

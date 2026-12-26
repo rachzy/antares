@@ -3,8 +3,10 @@ import { TestBed } from '@angular/core/testing';
 import type {
   JobResult,
   PredictionRow,
+  VetResult,
   SubscriptionEvent,
 } from '../../../api/api.types';
+import { GaiaStore, type GaiaPhase } from '../../../stores/gaia.store';
 import { RunStore, type Stage } from '../../../stores/run.store';
 import { StarInfoStore } from '../../../stores/star-info.store';
 import { clock } from '../../ui/job-log/job-log';
@@ -59,18 +61,28 @@ describe('Score', () => {
   const score = signal<Stage>(idle);
   const startScore = vi.fn();
   const retry = vi.fn();
+  const phase = signal<GaiaPhase>('idle');
+  const gaiaResult = signal<VetResult | null>(null);
+  const retryGaia = vi.fn();
 
   beforeEach(async () => {
     extract.set({ ...idle, status: 'done' });
     score.set(idle);
     startScore.mockReset();
     retry.mockReset();
+    phase.set('idle');
+    gaiaResult.set(null);
+    retryGaia.mockReset();
     await TestBed.configureTestingModule({
       imports: [Score],
       providers: [
         {
           provide: RunStore,
           useValue: { extract, score, startScore, retry },
+        },
+        {
+          provide: GaiaStore,
+          useValue: { phase, result: gaiaResult, retry: retryGaia },
         },
         {
           provide: StarInfoStore,
@@ -205,6 +217,67 @@ describe('Score', () => {
         l.textContent?.trim(),
       ),
     ).toEqual(['loaded from cache']);
+  });
+
+  it('says nothing about Gaia when there is nothing to check', async () => {
+    done([row(0.7)]);
+    const { el } = await mount();
+    expect(el.textContent).not.toContain('Gaia');
+  });
+
+  it('shows the score while Gaia is being checked', async () => {
+    done([row(0.7)]);
+    phase.set('checking');
+    const { el } = await mount();
+    expect(el.querySelector('an-score-ranking')?.textContent).toContain('70%');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain(
+      'Checking Gaia',
+    );
+  });
+
+  it('offers another try when the Gaia check is unavailable', async () => {
+    done([row(0.7)]);
+    phase.set('unavailable');
+    const { el, button } = await mount();
+    expect(el.textContent).toContain('The Gaia check is unavailable');
+    expect(el.textContent).not.toContain('nothing found');
+    button('Try again')?.click();
+    expect(retryGaia).toHaveBeenCalledOnce();
+  });
+
+  it('asks for a new analysis when the saved one is gone', async () => {
+    done([row(0.7)]);
+    phase.set('expired');
+    const { el, button } = await mount();
+    expect(el.textContent).toContain('no longer saved');
+    expect(button('Try again')).toBeUndefined();
+  });
+
+  it('shows the answers with the credit ESA asks for', async () => {
+    done([row(0.7)]);
+    phase.set('done');
+    const quiet = { answer: 'nothing_found', reason: '', numbers: {} } as const;
+    gaiaResult.set({
+      ...result([]),
+      model_run_id: 'run-1',
+      candidates: [
+        {
+          index: 0,
+          period_days: 10,
+          t0_bjd: 2458000,
+          answer: 'nothing_found',
+          orbit: quiet,
+          swing: quiet,
+          neighbour: quiet,
+        },
+      ],
+    });
+    const { el } = await mount();
+    expect(el.textContent).toContain('This is not evidence for a planet');
+    expect(el.textContent).toContain('European Space Agency (ESA) mission');
+    expect(
+      Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href')),
+    ).toContain('https://www.cosmos.esa.int/gaia');
   });
 
   it('keeps the system preview beside every tab and can maximize it', async () => {

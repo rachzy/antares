@@ -91,9 +91,9 @@ export interface JobResult {
   predictions?: PredictionRow[];
 }
 
-export interface Done {
+export interface Done<Result = JobResult> {
   status: 'done';
-  result: JobResult;
+  result: Result;
 }
 
 export interface Queued {
@@ -104,6 +104,44 @@ export interface Queued {
 }
 
 export type Job = Done | Queued;
+
+export interface VetRequest {
+  ra_deg: number;
+  dec_deg: number;
+  mission: string;
+  download_all?: boolean;
+  run_id: string;
+}
+
+export type GaiaAnswer = 'warning' | 'nothing_found' | 'not_enough_data';
+
+export interface GaiaCheck {
+  answer: GaiaAnswer;
+  reason: string;
+  numbers: Record<string, unknown> | null;
+}
+
+export interface VettedCandidate {
+  index: number;
+  period_days: number;
+  t0_bjd: number;
+  answer: GaiaAnswer;
+  orbit: GaiaCheck;
+  swing: GaiaCheck;
+  neighbour: GaiaCheck;
+}
+
+export interface VetResult {
+  target: Target;
+  cached: boolean;
+  model_run_id: string;
+  gaia_source_id?: string;
+  gaia_release?: string;
+  rules_version?: string;
+  candidates: VettedCandidate[];
+}
+
+export type VetJob = Done<VetResult> | Queued;
 
 export interface PredictRequest {
   features: FeatureRow[];
@@ -181,3 +219,8 @@ export interface SubscriptionView {
   milestones: Milestone[];
   last_seq: number;
 }
+
+export type VetView = Omit<SubscriptionView, 'kind' | 'result'> & {
+  kind: 'vet';
+  result?: VetResult;
+};

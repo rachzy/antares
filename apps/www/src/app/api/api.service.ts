@@ -19,6 +19,9 @@ import type {
   SubscriptionView,
   StarInfo,
   Target,
+  VetJob,
+  VetRequest,
+  VetView,
 } from './api.types';
 
 export class ApiRequestError extends Error {
@@ -103,6 +106,14 @@ export class ApiService {
 
   analyze(body: AnalyzeRequest): Observable<Job> {
     return this.post<Job>(API_ROUTES.analyze, body);
+  }
+
+  vet(body: VetRequest): Observable<VetJob> {
+    return this.post<VetJob>(API_ROUTES.vet, body);
+  }
+
+  vetStatus(token: string): Observable<VetView> {
+    return this.get<VetView>(API_ROUTES.subscription(token));
   }
 
   snapshot(token: string): Observable<SubscriptionView> {

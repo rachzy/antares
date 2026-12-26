@@ -12,5 +12,6 @@ export const API_ROUTES = {
   predict: '/ml/predict',
   extract: '/pipeline/extract',
   analyze: '/analyze',
+  vet: '/vet',
   subscription: (token: string) => `/subscription/${encodeURIComponent(token)}`,
 } as const;

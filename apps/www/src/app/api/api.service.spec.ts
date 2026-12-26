@@ -71,6 +71,18 @@ describe('ApiService', () => {
     expect(out).toEqual({ star: { sources: [] } });
   });
 
+  it('asks for a Gaia check and reads its state', () => {
+    const base = TestBed.inject(API_BASE_URL);
+    const body = { ra_deg: 1, dec_deg: 2, mission: 'TESS', run_id: 'r' };
+    api.vet(body).subscribe();
+    const post = http.expectOne(`${base}/vet`);
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual(body);
+    post.flush({ status: 'queued', token: 'a b' });
+    api.vetStatus('a b').subscribe();
+    http.expectOne(`${base}/subscription/a%20b`).flush({ state: 'running' });
+  });
+
   it('maps an error envelope and Retry-After', () => {
     let err: unknown;
     api.health().subscribe({ error: (e) => (err = e) });
