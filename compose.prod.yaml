@@ -8,6 +8,8 @@ services:
     <<: *restart
     volumes:
       - ${FANG_MODELS_DIR:-antares-fang-models}:/var/lib/fang/models
+  lesath:
+    <<: *restart
   api:
     <<: *restart
     environment:

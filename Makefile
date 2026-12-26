@@ -7,10 +7,11 @@ BIND       ?= 127.0.0.1
 WWW_PORT   ?= 8080
 SHAULA_PORT ?= 50051
 FANG_PORT  ?= 50052
+LESATH_PORT ?= 50053
 API_PORT   ?= 8081
 PROXY_PORT ?= 80
 
-.PHONY: help install setup proto dev dev-www dev-api dev-shaula dev-fang build lint lint-fix \
+.PHONY: help install setup proto dev dev-www dev-api dev-shaula dev-fang dev-lesath build lint lint-fix \
 	format format-check test ci docker-build up up-dev build-up fang-models fang-data fang-train fang-runs bump-deps down restart ps logs clean
 
 help: ## Show this help
@@ -26,7 +27,7 @@ setup: install proto ## Install everything and generate protobuf stubs
 proto: ## Regenerate protobuf stubs (Go + Python)
 	npm run proto:generate
 
-dev: ## Run www, api, shaula and fang in dev mode
+dev: ## Run www, api, shaula, fang and lesath in dev mode
 	npm run dev
 
 dev-www: ## Run the Angular dev server
@@ -40,6 +41,9 @@ dev-shaula: ## Run the Shaula service locally
 
 dev-fang: ## Run the Fang service locally
 	npm run dev:fang
+
+dev-lesath: ## Run the Lesath service locally
+	npm run dev:lesath
 
 build: ## Production build of www and api
 	npm run build
@@ -62,7 +66,7 @@ test: ## Run all unit tests
 ci: ## Lint, format check, test and build
 	npm run ci
 
-docker-build: ## Build the www, api, shaula and fang images
+docker-build: ## Build the www, api, shaula, fang and lesath images
 	npm run build:docker
 
 COMPOSE      = docker compose -f compose.yaml -f compose.$(ENV).yaml
@@ -110,9 +114,10 @@ fang-train: fang-data ## Train a Fang model into the served models volume (RUN_I
 fang-runs: ## List the model runs Fang can serve
 	$(COMPOSE) run --rm --no-deps fang python -c "from fang.service import list_runs; [print(r.run_id, r.created_at) for r in list_runs('/var/lib/fang/models')]"
 
-bump-deps: ## Relock shaula and fang to the latest commit of their main branches
+bump-deps: ## Relock shaula, fang and lesath to the latest commit of their main branches
 	cd apps/shaula && uv lock --upgrade-package shaula
 	cd apps/fang && uv lock --upgrade-package fang
+	cd apps/lesath && uv lock --upgrade-package lesath
 
 restart: ## Recreate all containers
 	$(COMPOSE) up -d --force-recreate

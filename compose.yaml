@@ -43,6 +43,23 @@ services:
           "import socket; socket.create_connection(('127.0.0.1', 50052), 2)",
         ]
 
+  lesath:
+    image: antares-lesath:local
+    build:
+      context: .
+      dockerfile: apps/lesath/Dockerfile
+    volumes:
+      - antares-lesath-cache:/var/cache/lesath
+    healthcheck:
+      <<: *python-healthcheck
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import socket; socket.create_connection(('127.0.0.1', 50053), 2)",
+        ]
+
   api:
     image: antares-api:local
     build:
@@ -71,4 +88,5 @@ services:
 volumes:
   antares-shaula-cache:
   antares-fang-models:
+  antares-lesath-cache:
   antares-api-data:
