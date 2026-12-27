@@ -50,11 +50,28 @@ describe('StarInfoStore', () => {
     expect(store.details()).toEqual(info.star);
   });
 
+  it.each([
+    ['TIC 291555748', 'TESS'],
+    ['toi-700.01', 'TESS'],
+    ['TOI 700 d', 'TESS'],
+    ['EPIC 201111557', 'K2'],
+    ['ktwo201111557', 'K2'],
+    ['K2-18 b', 'K2'],
+    ['KIC 8120608', 'Kepler'],
+    ['Kepler-90', undefined],
+    ['Pi Mensae', undefined],
+    ['TIC Toc', undefined],
+  ])('looks %s up in the catalogue its name belongs to', (name, mission) => {
+    starInfoByQuery.mockReturnValue(of(info));
+    TestBed.inject(StarInfoStore).lookup(name);
+    expect(starInfoByQuery).toHaveBeenCalledWith(name, mission);
+  });
+
   it('looks a star up by name and keeps the target the API found', () => {
     starInfoByQuery.mockReturnValue(of(info));
     const store = TestBed.inject(StarInfoStore);
     store.lookup('Kepler-90');
-    expect(starInfoByQuery).toHaveBeenCalledWith('Kepler-90');
+    expect(starInfoByQuery).toHaveBeenCalledWith('Kepler-90', undefined);
     expect(starInfo).not.toHaveBeenCalled();
     expect(store.target()).toEqual(target);
     expect(store.details()).toEqual(info.star);

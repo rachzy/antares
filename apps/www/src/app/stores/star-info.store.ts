@@ -4,6 +4,7 @@ import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { catchError, EMPTY, pipe, switchMap, tap } from 'rxjs';
 import { ApiRequestError, ApiService } from '../api/api.service';
 import type { StarDetails, Target } from '../api/api.types';
+import { missionOfName } from '../utils/mission';
 
 interface StarInfoState {
   target: Target | null;
@@ -37,7 +38,7 @@ export const StarInfoStore = signalStore(
         tap(() => patchState(store, { ...empty, loading: true })),
         switchMap((lookup) =>
           ('query' in lookup
-            ? api.starInfoByQuery(lookup.query)
+            ? api.starInfoByQuery(lookup.query, missionOfName(lookup.query))
             : api.starInfo(lookup.ra_deg, lookup.dec_deg)
           ).pipe(
             tap((info) =>

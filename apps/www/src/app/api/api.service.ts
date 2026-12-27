@@ -9,6 +9,7 @@ import type {
   ExtractRequest,
   Health,
   Job,
+  Mission,
   PredictRequest,
   PredictResult,
   ResolveRequest,
@@ -78,8 +79,11 @@ export class ApiService {
     });
   }
 
-  starInfoByQuery(query: string): Observable<StarInfo> {
-    return this.get<StarInfo>(API_ROUTES.starInfo, { query });
+  starInfoByQuery(query: string, mission?: Mission): Observable<StarInfo> {
+    return this.get<StarInfo>(API_ROUTES.starInfo, {
+      query,
+      ...(mission && { mission }),
+    });
   }
 
   listRuns(): Observable<Run[]> {
