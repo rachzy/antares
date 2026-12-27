@@ -15,4 +15,4 @@
 - A subscription token is a bearer credential: stored hashed, never logged (log the route pattern, not the URL path).
 - Public error messages never carry internal detail (addresses, SQL errors); log the detail instead.
 - Hub appends never block: a slow WebSocket is dropped, never waited for.
-- A job that fails writes nothing to the cache. Never cancel a running job because its subscriber left.
+- A job that fails before its upstream has finished writes nothing to the cache. Complete answers are cached before the job is marked done, so they survive a failed final write. Never cancel a running job because its subscriber left.
