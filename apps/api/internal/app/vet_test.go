@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,5 +121,62 @@ func TestAbandonedChecksAreDroppedAndShutdownInterruptsARunningOne(t *testing.T)
 	_ = g.app.Shutdown(ctx)
 	if _, view := g.get(t, running); view["state"] != "failed" || view["error"] != "interrupted: the API is shutting down" {
 		t.Errorf("after shutdown = %v", view)
+	}
+}
+
+func TestASilentCheckStallsWhileAnAnalysisRuns(t *testing.T) {
+	g := newRig(t, map[string]string{"ANTARES_STALL_TIMEOUT": "500ms"}, tessStar)
+	if last := g.follow(t, "/analyze"); last.Type != hub.TypeResult {
+		t.Fatalf("first analysis ended with %+v", last)
+	}
+	g.lesath.CheckFn = func(ctx context.Context, _ upstream.CheckRequest, _ func(upstream.Progress)) (upstream.StarCheck, error) {
+		<-ctx.Done()
+		return upstream.StarCheck{}, ctx.Err()
+	}
+	started, checkOver := make(chan struct{}), make(chan struct{})
+	extract := g.shaula.ExtractFn
+	g.shaula.ExtractFn = func(ctx context.Context, req upstream.ExtractRequest, progress func(upstream.Progress)) (upstream.FeatureSet, error) {
+		close(started)
+		for {
+			select {
+			case <-ctx.Done():
+				return upstream.FeatureSet{}, ctx.Err()
+			case <-checkOver:
+				return extract(ctx, req, progress)
+			case <-time.After(20 * time.Millisecond):
+				progress(upstream.Progress{Stage: "searching", Message: "still busy"})
+			}
+		}
+	}
+	code, analysis := g.post(t, "/analyze", `{"query":"Star","mission":"TESS","sigma_clip":4}`)
+	if code != 202 {
+		t.Fatalf("second analysis = %d %v", code, analysis)
+	}
+	<-started
+
+	code, check := g.post(t, "/vet", vetBody)
+	if code != 202 {
+		t.Fatalf("vet = %d %v", code, check)
+	}
+	drain(g.dial(t, check["subscription_path"].(string)))
+	_, view := g.get(t, check["subscription_path"].(string))
+	if message, _ := view["error"].(string); view["state"] != "failed" || !strings.Contains(message, "no progress") {
+		t.Errorf("silent check = %v", view)
+	}
+	if _, view := g.get(t, analysis["subscription_path"].(string)); view["state"] != "running" {
+		t.Errorf("analysis during the stall = %v", view)
+	}
+	close(checkOver)
+	drain(g.dial(t, analysis["subscription_path"].(string)))
+	if _, view := g.get(t, analysis["subscription_path"].(string)); view["state"] != "done" {
+		t.Errorf("analysis after the stall = %v", view)
+	}
+
+	g.lesath.CheckFn = nil
+	if last := g.follow(t, "/vet"); last.Type != hub.TypeResult {
+		t.Errorf("the next check ended with %+v", last)
+	}
+	if n := len(g.lesath.Requests()); n != 2 {
+		t.Errorf("Lesath was asked %d times, want 2: the stalled check must not be saved", n)
 	}
 }

@@ -3,6 +3,8 @@ package store_test
 import (
 	"context"
 	"database/sql"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +52,75 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil || n != 3 {
 		t.Fatalf("schema_migrations rows = %d (err %v), want 3", n, err)
+	}
+}
+
+// A database from before the Gaia check holds real analyses, which the upgrade must keep.
+func TestMigrateUpgradesAFilledDatabase(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(filepath.Join(t.TempDir(), "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(query, args...); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	exec(`CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`)
+	for _, name := range []string{"0001_init.sql", "0002_upload_jobs.sql"} {
+		body, err := os.ReadFile(filepath.Join("migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(body))
+		exec(`INSERT INTO schema_migrations VALUES (?, 'then')`, name)
+	}
+	target := insertTarget(t, db)
+	if err := insertJob(db, "job", "key", "done", target); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO target_aliases VALUES ('kepler-186', 'KIC', ?)`, target)
+	exec(`INSERT INTO feature_cache (target_id, params_hash, shaula_version, features_json, features_hash, created_at)
+		VALUES (?, 'p', '1', '[{"period_days":3.5}]', 'h', 'then')`, target)
+	exec(`INSERT INTO prediction_cache (features_hash, model_run_id, schema_version, predictions_json, target_id, created_at)
+		VALUES ('h', 'run', 6, '[{"prediction":"POTENTIAL"}]', ?, 'then')`, target)
+	exec(`INSERT INTO subscriptions VALUES ('token', 'job', 'then', 'later')`)
+	exec(`INSERT INTO job_milestones VALUES ('job', 1, 'done', 'finished', 'then')`)
+
+	dump := func() string {
+		t.Helper()
+		var all string
+		for _, query := range []string{
+			`SELECT display_name || created_at FROM targets`,
+			`SELECT alias || target_id FROM target_aliases`,
+			`SELECT id || state || target_id FROM jobs`,
+			`SELECT features_json || features_hash || target_id FROM feature_cache`,
+			`SELECT predictions_json || features_hash || model_run_id FROM prediction_cache`,
+			`SELECT token_hash || job_id FROM subscriptions`,
+			`SELECT job_id || message FROM job_milestones`,
+		} {
+			var row string
+			if err := db.QueryRow(query).Scan(&row); err != nil {
+				t.Fatalf("%s: %v", query, err)
+			}
+			all += row + "\n"
+		}
+		return all
+	}
+	before := dump()
+	if err := store.Migrate(ctx, db); err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	if after := dump(); after != before {
+		t.Errorf("rows changed from\n%s\nto\n%s", before, after)
+	}
+	exec(`INSERT INTO gaia_checks (tic_id, inputs_json, rules_version, gaia_release, library_version, gaia_source_id, check_json, created_at)
+		VALUES (1, '{}', '2', 'Gaia DR4', '0.1.0', '', '{}', 'now')`)
+	if err := store.Migrate(ctx, db); err != nil {
+		t.Errorf("second start: %v", err)
 	}
 }
 
