@@ -201,6 +201,9 @@ func TestAnalyzeJobScoresAndCachesPredictions(t *testing.T) {
 		t.Fatalf("predict requests = %+v", reqs)
 	}
 	hash, _ := cache.FeaturesHash(result.Features)
+	if result.FeaturesHash != hash {
+		t.Errorf("features_hash = %q, want %q", result.FeaturesHash, hash)
+	}
 	if _, ok, _ := g.preds.Get(context.Background(), hash, "run-1"); !ok {
 		t.Fatal("the prediction must be cached under the features hash and the run id")
 	}

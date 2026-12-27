@@ -10,7 +10,9 @@ const check = (
 const candidate = (over: Partial<VettedCandidate> = {}): VettedCandidate => ({
   index: 1,
   period_days: 4.96,
-  t0_bjd: 2458492.78,
+  t0_bjd: 1492.78 + 2457000,
+  duration_hours: 2.5,
+  depth: 0.007,
   answer: 'nothing_found',
   orbit: check('nothing_found', 'no orbit listed'),
   swing: check('nothing_found', 'no swing'),
@@ -19,11 +21,36 @@ const candidate = (over: Partial<VettedCandidate> = {}): VettedCandidate => ({
 });
 
 describe('gaiaByRow', () => {
-  const rows: PredictionRow[] = [{ period_days: 9 }, { period_days: 4.96 }];
+  const row = {
+    period_days: 4.96,
+    t0: 1492.78,
+    duration_hours: 2.5,
+    depth_mean_per_transit: 0.007,
+    prediction: 'POTENTIAL',
+  };
+  const rows: PredictionRow[] = [{ ...row, period_days: 9 }, row];
 
   it('finds the row each answer belongs to', () => {
     const answer = candidate();
     expect([...gaiaByRow(rows, [answer])]).toEqual([[rows[1], answer]]);
+  });
+
+  it('accepts a duration and depth unknown on both sides', () => {
+    const unknown = { ...row, duration_hours: null };
+    delete (unknown as PredictionRow)['depth_mean_per_transit'];
+    const answer = candidate({ duration_hours: undefined, depth: undefined });
+    expect(gaiaByRow([rows[0], unknown], [answer]).size).toBe(1);
+  });
+
+  it.each([
+    ['dip time', { t0: 1493.5 }],
+    ['duration', { duration_hours: 2.6 }],
+    ['depth', { depth_mean_per_transit: 0.008 }],
+    ['unknown depth', { depth_mean_per_transit: null }],
+    ['label', { prediction: 'UNLIKELY' }],
+  ])('drops an answer when the row has another %s', (_, over) => {
+    const other = [rows[0], { ...row, ...over }];
+    expect(gaiaByRow(other, [candidate()]).size).toBe(0);
   });
 
   it('drops an answer about another period or a row that is not there', () => {

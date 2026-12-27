@@ -86,6 +86,7 @@ export interface JobResult {
   cached: boolean;
   shaula_version: string;
   features: FeatureRow[];
+  features_hash?: string;
   model_run_id?: string;
   schema_version?: number;
   predictions?: PredictionRow[];
@@ -111,6 +112,7 @@ export interface VetRequest {
   mission: string;
   download_all?: boolean;
   run_id: string;
+  features_hash?: string;
 }
 
 export type GaiaAnswer = 'warning' | 'nothing_found' | 'not_enough_data';
@@ -125,6 +127,8 @@ export interface VettedCandidate {
   index: number;
   period_days: number;
   t0_bjd: number;
+  duration_hours?: number;
+  depth?: number;
   answer: GaiaAnswer;
   orbit: GaiaCheck;
   swing: GaiaCheck;

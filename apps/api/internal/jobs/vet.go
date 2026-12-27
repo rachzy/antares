@@ -25,11 +25,13 @@ type VetPayload struct {
 }
 
 // VettedCandidate is one candidate's answer. Index is its place in the predictions of the analysis;
-// PeriodDays and T0BJD, a full Julian date, let a reader confirm it is the same candidate.
+// the other values, with T0BJD as a full Julian date, let a reader confirm it is the same candidate.
 type VettedCandidate struct {
-	Index      int     `json:"index"`
-	PeriodDays float64 `json:"period_days"`
-	T0BJD      float64 `json:"t0_bjd"`
+	Index         int      `json:"index"`
+	PeriodDays    float64  `json:"period_days"`
+	T0BJD         float64  `json:"t0_bjd"`
+	DurationHours *float64 `json:"duration_hours,omitempty"`
+	Depth         *float64 `json:"depth,omitempty"`
 	upstream.CandidateCheck
 }
 
@@ -55,7 +57,8 @@ func NewVetResult(p VetPayload, check upstream.StarCheck) VetResult {
 	}
 	for i, c := range p.Candidates {
 		result.Candidates[i] = VettedCandidate{
-			Index: c.Index, PeriodDays: c.Inputs.PeriodDays, T0BJD: c.Inputs.T0BJD, CandidateCheck: check.Candidates[i],
+			Index: c.Index, PeriodDays: c.Inputs.PeriodDays, T0BJD: c.Inputs.T0BJD,
+			DurationHours: c.Inputs.DurationHours, Depth: c.Inputs.Depth, CandidateCheck: check.Candidates[i],
 		}
 	}
 	return result

@@ -178,6 +178,9 @@ export const RunStore = signalStore(
             ...archiveRequest(star, store.downloadAll()),
             mission: 'TESS',
             run_id: result.model_run_id,
+            ...(result.features_hash && {
+              features_hash: result.features_hash,
+            }),
           };
         },
         { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },

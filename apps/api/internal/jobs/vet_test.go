@@ -17,8 +17,10 @@ import (
 
 var vetInputs = []upstream.CheckCandidate{
 	{PeriodDays: 3.5, T0BJD: 2458765.4},
-	{PeriodDays: 8.25, T0BJD: 2458770.1},
+	{PeriodDays: 8.25, T0BJD: 2458770.1, DurationHours: ptr(2.5), Depth: ptr(0.01)},
 }
+
+func ptr(v float64) *float64 { return &v }
 
 func (g *rig) vet(t *testing.T, lesath *fake.Lesath) (jobs.Job, cache.GaiaCheckCache) {
 	t.Helper()
@@ -73,6 +75,12 @@ func TestVetJobReturnsAndSavesTheAnswers(t *testing.T) {
 	if len(result.Candidates) != 2 || result.Candidates[1].Index != 2 || result.Candidates[1].PeriodDays != 8.25 ||
 		result.Candidates[1].T0BJD != 2458770.1 || result.Candidates[1].Answer != upstream.AnswerWarning {
 		t.Errorf("candidates = %+v", result.Candidates)
+	}
+	if c := result.Candidates[1]; c.DurationHours == nil || *c.DurationHours != 2.5 || c.Depth == nil || *c.Depth != 0.01 {
+		t.Errorf("candidate = %+v; it must name everything that was checked", c)
+	}
+	if c := result.Candidates[0]; c.DurationHours != nil || c.Depth != nil {
+		t.Errorf("candidate = %+v; unknown values must be left out", c)
 	}
 	if n := g.saved(t, checks); n != 2 {
 		t.Errorf("%d answers saved, want 2", n)

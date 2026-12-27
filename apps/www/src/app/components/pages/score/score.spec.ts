@@ -31,6 +31,7 @@ const idle: Stage = {
 
 const row = (p: number): PredictionRow => ({
   period_days: 10,
+  t0: 1000,
   prob_lightgbm: p,
   prob_stack: p,
   potential_probability: p,

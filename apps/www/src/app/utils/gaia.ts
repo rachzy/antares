@@ -19,7 +19,10 @@ const CHECKS = [
   ['Neighbour', 'neighbour'],
 ] as const;
 
-// The period guards against rows that were scored again after the check.
+// Fang rows give dip times in BTJD, the check in full Julian dates.
+const BTJD_OFFSET = 2457000;
+
+// An index alone could point at another candidate once the star was analysed again, so every input has to agree.
 export function gaiaByRow(
   rows: PredictionRow[],
   candidates: VettedCandidate[],
@@ -27,9 +30,21 @@ export function gaiaByRow(
   const out = new Map<PredictionRow, VettedCandidate>();
   for (const c of candidates) {
     const row = rows[c.index];
-    if (row?.['period_days'] === c.period_days) out.set(row, c);
+    if (row && isAbout(c, row)) out.set(row, c);
   }
   return out;
+}
+
+function isAbout(c: VettedCandidate, row: PredictionRow): boolean {
+  const t0 = row['t0'];
+  return (
+    row['prediction'] === 'POTENTIAL' &&
+    row['period_days'] === c.period_days &&
+    typeof t0 === 'number' &&
+    t0 + BTJD_OFFSET === c.t0_bjd &&
+    (row['duration_hours'] ?? null) === (c.duration_hours ?? null) &&
+    (row['depth_mean_per_transit'] ?? null) === (c.depth ?? null)
+  );
 }
 
 export function gaiaHeadline(c: VettedCandidate): string {

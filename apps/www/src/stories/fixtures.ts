@@ -165,7 +165,14 @@ const vetted = (
   gaia_release: 'Gaia DR4',
   rules_version: '2',
   candidates: [
-    { index: 0, period_days: 2.470634, t0_bjd: 2457122.76, ...over },
+    {
+      index: 0,
+      period_days: 2.470634,
+      t0_bjd: 122.76 + 2457000,
+      duration_hours: 1.8,
+      depth: 0.0131,
+      ...over,
+    },
   ],
 });
 

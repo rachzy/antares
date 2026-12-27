@@ -243,3 +243,29 @@ func TestVetJobsHaveTheirOwnSlotsAndQueue(t *testing.T) {
 		t.Fatalf("Status = %+v, %v", view, err)
 	}
 }
+
+func TestVetRefusesAnAnalysisThatWasReplaced(t *testing.T) {
+	e := newEnv(t, tessStar)
+	ctx := context.Background()
+	hashOf := func(in service.ExtractInput) string {
+		t.Helper()
+		out, err := e.svc.Analyze(ctx, in)
+		if err != nil || out.Result.FeaturesHash == "" {
+			t.Fatalf("Analyze = %+v, %v; want the hash of its features", out.Result, err)
+		}
+		return out.Result.FeaturesHash
+	}
+	in := e.analyzed(t, candidate(3.5, 1765.4, "POTENTIAL"))
+	in.FeaturesHash = hashOf(in)
+	if out, err := e.svc.Vet(ctx, in); err != nil || out.Token == "" {
+		t.Fatalf("Vet = %+v, %v", out, err)
+	}
+	fresh := e.analyzed(t, candidate(3.5, 1766.1, "POTENTIAL")) // same period, another dip
+	if _, err := e.svc.Vet(ctx, in); kindOf(t, err) != service.KindNotFound {
+		t.Fatalf("err = %v; an old page must not get the answers of the new analysis", err)
+	}
+	fresh.FeaturesHash = hashOf(fresh)
+	if _, err := e.svc.Vet(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
+}

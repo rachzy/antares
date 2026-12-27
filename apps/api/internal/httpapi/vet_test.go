@@ -21,12 +21,12 @@ func TestSavedGaiaChecksAreAnImmediate200(t *testing.T) {
 	}}, nil)
 
 	rec := do(h, "POST", "/vet", `{"ra_deg":0,"dec_deg":-5,"mission":"TESS","sigma_clip":4,"download_all":true,
-		"author":"SPOC","exptime":"short","use_tls":true,"mask_eclipses":true,"run_id":"r1"}`)
+		"author":"SPOC","exptime":"short","use_tls":true,"mask_eclipses":true,"run_id":"r1","features_hash":"h1"}`)
 	if rec.Code != 200 {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 	}
 	if got.RA == nil || *got.RA != 0 || *got.Dec != -5 || got.Mission != "TESS" || *got.SigmaClip != 4 || !got.DownloadAll ||
-		got.Author != "SPOC" || got.Exptime != "short" || !got.UseTLS || !got.MaskEclipses || got.RunID != "r1" {
+		got.Author != "SPOC" || got.Exptime != "short" || !got.UseTLS || !got.MaskEclipses || got.RunID != "r1" || got.FeaturesHash != "h1" {
 		t.Errorf("input = %+v", got)
 	}
 	var body struct {

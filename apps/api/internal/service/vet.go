@@ -29,9 +29,10 @@ type VetOutcome struct {
 }
 
 // Vet checks the candidates Fang marked POTENTIAL in a saved analysis of a TESS star against Gaia.
-// in must name the analysis as it was given to Analyze; ForceRefresh and StarID do not matter. The
-// candidates come from the saved scores, never from the client, and the scores do not change. It
-// returns saved answers at once, or queues a vet job for the whole star if any is missing.
+// in must name the analysis as it was given to Analyze; ForceRefresh and StarID do not matter. With
+// a FeaturesHash, an analysis that has been replaced since is KindNotFound. The candidates come from
+// the saved scores, never from the client, and the scores do not change. It returns saved answers at
+// once, or queues a vet job for the whole star if any is missing.
 func (s *Service) Vet(ctx context.Context, in ExtractInput) (VetOutcome, error) {
 	if in.UploadToken != "" {
 		return VetOutcome{}, errf(KindInvalid, "uploaded light curves cannot be checked against Gaia")
@@ -92,7 +93,7 @@ func (s *Service) vetPayload(ctx context.Context, in ExtractInput) (jobs.VetPayl
 	if err != nil || target.Catalog != "TIC" {
 		return jobs.VetPayload{}, 0, errf(KindUnprocessable, "the Gaia check covers TESS stars only")
 	}
-	scores, err := s.savedScores(ctx, target, params, version, in.RunID)
+	scores, err := s.savedScores(ctx, target, params, version, in)
 	if err != nil {
 		return jobs.VetPayload{}, 0, err
 	}
@@ -101,13 +102,17 @@ func (s *Service) vetPayload(ctx context.Context, in ExtractInput) (jobs.VetPayl
 	}, target.ID, nil
 }
 
-// savedScores never extracts or scores. Fang is asked only for the newest run, when runID is empty.
-func (s *Service) savedScores(ctx context.Context, target store.Target, params cache.ExtractParams, version, runID string) (cache.PredictionEntry, error) {
+// savedScores never extracts or scores. Fang is asked only for the newest run, when in.RunID is empty.
+func (s *Service) savedScores(ctx context.Context, target store.Target, params cache.ExtractParams, version string, in ExtractInput) (cache.PredictionEntry, error) {
 	features, ok, err := s.Features.Get(ctx, target.ID, params.Hash(), version, s.Clock())
 	if err != nil {
 		return cache.PredictionEntry{}, errf(KindInternal, "feature cache: %v", err)
 	}
+	if ok && in.FeaturesHash != "" && in.FeaturesHash != features.FeaturesHash {
+		return cache.PredictionEntry{}, errf(KindNotFound, "the saved analysis of %s has been replaced; start it again with /analyze", target.DisplayName)
+	}
 	if ok {
+		runID := in.RunID
 		if runID == "" {
 			run, err := s.pickRun(ctx, "")
 			if err != nil {

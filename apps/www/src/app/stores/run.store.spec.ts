@@ -169,6 +169,7 @@ describe('RunStore', () => {
       ({
         ...scores,
         model_run_id: 'run-1',
+        features_hash: 'hash-1',
         predictions: labels.map((prediction) => ({ prediction })),
       }) as JobResult;
     const analysed = (
@@ -198,6 +199,7 @@ describe('RunStore', () => {
         mission: 'TESS',
         download_all: true,
         run_id: 'run-1',
+        features_hash: 'hash-1',
       });
       expect(analyze).toHaveBeenLastCalledWith({
         ra_deg: 286.8,

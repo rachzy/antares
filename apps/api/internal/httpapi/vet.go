@@ -19,6 +19,7 @@ type vetRequest struct {
 	UseTLS       bool     `json:"use_tls"`
 	MaskEclipses bool     `json:"mask_eclipses"`
 	RunID        string   `json:"run_id"`
+	FeaturesHash string   `json:"features_hash"`
 }
 
 func (a *API) vet(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +31,7 @@ func (a *API) vet(w http.ResponseWriter, r *http.Request) {
 	outcome, err := a.be.Vet(r.Context(), service.ExtractInput{
 		Query: req.Query, RA: req.RA, Dec: req.Dec, Mission: req.Mission, SigmaClip: req.SigmaClip,
 		DownloadAll: req.DownloadAll, Author: req.Author, Exptime: req.Exptime, UseTLS: req.UseTLS,
-		MaskEclipses: req.MaskEclipses, RunID: req.RunID,
+		MaskEclipses: req.MaskEclipses, RunID: req.RunID, FeaturesHash: req.FeaturesHash,
 	})
 	if err != nil {
 		a.writeError(w, r, err)

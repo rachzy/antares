@@ -34,7 +34,7 @@ Use `POST /uploads/remove` with the same upload body as extraction to cancel val
 
 ## Gaia check
 
-`POST /vet` checks the candidates Fang marked `POTENTIAL` in a saved analysis of a TESS star. Send the star and settings given to `/analyze`; the candidates come from the saved scores, never from the client. Checks run in their own queue (`ANTARES_MAX_VET_ACTIVE`), take about a minute per star the first time and never hold up an extraction. A warning rejects nothing and changes no score, and `nothing_found` is not evidence for a planet.
+`POST /vet` checks the candidates Fang marked `POTENTIAL` in a saved analysis of a TESS star. Send the star and settings given to `/analyze`; the candidates come from the saved scores, never from the client. Add the `features_hash` of the result you are showing, and the check is refused with `404` once a newer analysis has replaced it. Checks run in their own queue (`ANTARES_MAX_VET_ACTIVE`), take about a minute per star the first time and never hold up an extraction. A warning rejects nothing and changes no score, and `nothing_found` is not evidence for a planet.
 
 Answers are saved per TIC number, candidate inputs, Lesath rules version and Gaia release, so they are asked again when any of these changes. An archive that does not answer fails the job and saves nothing.
 

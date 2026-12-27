@@ -19,7 +19,7 @@ import (
 
 // ExtractInput is a request to extract, and for Analyze also score, a star's features. A nil
 // SigmaClip means 5. ForceRefresh skips the caches and always queues a job. RunID and StarID only
-// affect Analyze.
+// affect Analyze, and FeaturesHash only Vet.
 type ExtractInput struct {
 	UploadToken  string
 	Query        string
@@ -35,6 +35,7 @@ type ExtractInput struct {
 	ForceRefresh bool
 	RunID        string
 	StarID       string
+	FeaturesHash string
 }
 
 // Outcome is either a finished Result, from the cache, or a queued job: the caller's Token and its
@@ -119,7 +120,7 @@ func (s *Service) submit(ctx context.Context, kind string, in ExtractInput) (Out
 			return Outcome{}, errf(KindInternal, "feature cache: %v", err)
 		}
 		if hit {
-			result := jobs.Result{Target: InfoOf(target), Cached: true, ShaulaVersion: version, Features: entry.Rows}
+			result := jobs.Result{Target: InfoOf(target), Cached: true, ShaulaVersion: version, Features: entry.Rows, FeaturesHash: entry.FeaturesHash}
 			if kind == jobs.KindAnalyze {
 				scored, err := s.score(ctx, entry.Rows, entry.FeaturesHash, run, in.StarID, &target.ID)
 				if err != nil {

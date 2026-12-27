@@ -801,6 +801,11 @@ components:
         run_id:
           type: string
           description: The `model_run_id` whose scores to read (default, the newest run).
+        features_hash:
+          type: string
+          description: |
+            The `features_hash` of the analysis on screen. The answer is `404` when the saved analysis
+            is another one by now.
 
     PredictRequest:
       type: object
@@ -1016,7 +1021,7 @@ components:
 
     Result:
       type: object
-      description: The outcome of an extraction. The last three fields appear only for `/analyze`.
+      description: The outcome of an extraction. `model_run_id`, `schema_version` and `predictions` appear only for `/analyze`.
       required: [target, cached, shaula_version, features]
       properties:
         source:
@@ -1034,6 +1039,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FeatureRow'
+        features_hash:
+          type: string
+          description: Names exactly these features. Send it to `/vet`. Absent for uploads.
         model_run_id:
           type: string
         schema_version:
@@ -1101,6 +1109,14 @@ components:
                 type: number
                 format: double
                 description: Time of a dip as a full Julian date (the row's `t0` plus 2457000).
+              duration_hours:
+                type: number
+                format: double
+                description: Absent when the row has none.
+              depth:
+                type: number
+                format: double
+                description: The row's `depth_mean_per_transit`. Absent when the row has none.
               answer:
                 $ref: '#/components/schemas/GaiaAnswer'
               orbit:

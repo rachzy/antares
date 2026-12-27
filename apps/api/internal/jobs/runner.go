@@ -56,13 +56,15 @@ type Payload struct {
 }
 
 // Result is a job's output, also returned directly on a cache hit. Cached reports that the features
-// came from the cache; the model fields are empty for extract jobs.
+// came from the cache; the model fields are empty for extract jobs. FeaturesHash names exactly these
+// features, so that Vet checks the analysis a client is showing; uploads have none.
 type Result struct {
 	Source        string           `json:"source,omitempty"`
 	Target        TargetInfo       `json:"target"`
 	Cached        bool             `json:"cached"`
 	ShaulaVersion string           `json:"shaula_version"`
 	Features      []map[string]any `json:"features"`
+	FeaturesHash  string           `json:"features_hash,omitempty"`
 	ModelRunID    string           `json:"model_run_id,omitempty"`
 	SchemaVersion int              `json:"schema_version,omitempty"`
 	Predictions   []map[string]any `json:"predictions,omitempty"`
@@ -329,7 +331,11 @@ func (r *Runner) work(ctx context.Context, e *execution, job Job) (Result, error
 		return Result{}, fmt.Errorf("cache features: %w", err)
 	}
 
-	result := Result{Target: p.Target, ShaulaVersion: version, Features: rows}
+	hash, err := cache.FeaturesHash(rows)
+	if err != nil {
+		return Result{}, err
+	}
+	result := Result{Target: p.Target, ShaulaVersion: version, Features: rows, FeaturesHash: hash}
 	if job.Kind != KindAnalyze {
 		return result, nil
 	}
@@ -340,10 +346,6 @@ func (r *Runner) work(ctx context.Context, e *execution, job Job) (Result, error
 		return Result{}, &upstreamFailure{service: "model", err: err}
 	}
 	scored := cache.SanitizeRows(prediction.Rows)
-	hash, err := cache.FeaturesHash(rows)
-	if err != nil {
-		return Result{}, err
-	}
 	if err := r.Predictions.Put(ctx, cache.PredictionEntry{
 		FeaturesHash:  hash,
 		ModelRunID:    prediction.ModelRunID,
