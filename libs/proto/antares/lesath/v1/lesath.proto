@@ -75,6 +75,7 @@ message CandidateResult {
 }
 
 message StarResult {
+  // "TIC" and the requested number, without a space.
   string star = 1;
   // 19 digits, too many for a JSON number. Empty when the star was not found in Gaia.
   string gaia_source_id = 2;

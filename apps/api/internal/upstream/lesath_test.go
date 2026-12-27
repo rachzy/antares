@@ -46,7 +46,7 @@ func starResult(answer lesathv1.Answer) *lesathv1.CheckCandidatesEvent {
 	swing := check(answer)
 	swing.Numbers = numbers
 	return &lesathv1.CheckCandidatesEvent{Event: &lesathv1.CheckCandidatesEvent_Result{Result: &lesathv1.StarResult{
-		Star: "TIC 1", GaiaSourceId: "4611686018427387905", GaiaRelease: "Gaia DR4", RulesVersion: "2", LibraryVersion: "0.1.0",
+		Star: "TIC1", GaiaSourceId: "4611686018427387905", GaiaRelease: "Gaia DR4", RulesVersion: "2", LibraryVersion: "0.1.0",
 		Candidates: []*lesathv1.CandidateResult{{
 			Answer: answer, Orbit: check(lesathv1.Answer_ANSWER_NOTHING_FOUND), Swing: swing,
 			Neighbour: check(lesathv1.Answer_ANSWER_NOT_ENOUGH_DATA),
@@ -117,6 +117,42 @@ func TestCheckSendsTheCandidatesAndReturnsTheAnswers(t *testing.T) {
 	}
 }
 
+// altered answers with a valid warning after change.
+func altered(change func(*lesathv1.StarResult)) checkFn {
+	return func(_ *lesathv1.CheckCandidatesRequest, s grpc.ServerStreamingServer[lesathv1.CheckCandidatesEvent]) error {
+		event := starResult(lesathv1.Answer_ANSWER_WARNING)
+		change(event.GetResult())
+		return s.Send(event)
+	}
+}
+
+func TestCheckAcceptsEveryConsistentAnswer(t *testing.T) {
+	const warning, clear, unknown = lesathv1.Answer_ANSWER_WARNING, lesathv1.Answer_ANSWER_NOTHING_FOUND, lesathv1.Answer_ANSWER_NOT_ENOUGH_DATA
+	for name, tc := range map[string]struct {
+		overall, orbit, swing, neighbour lesathv1.Answer
+		star                             string
+	}{
+		"only the orbit warns":        {warning, warning, clear, unknown, "1"},
+		"only the neighbour warns":    {warning, clear, unknown, warning, "1"},
+		"only the neighbour is clear": {clear, clear, unknown, clear, "1"},
+		"no orbit is not enough":      {unknown, clear, unknown, unknown, "1"},
+		"star not in Gaia":            {unknown, unknown, unknown, unknown, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := lesathClient(t, altered(func(r *lesathv1.StarResult) {
+				c := r.Candidates[0]
+				c.Answer, c.Orbit.Answer, c.Swing.Answer, c.Neighbour.Answer = tc.overall, tc.orbit, tc.swing, tc.neighbour
+				r.GaiaSourceId = tc.star
+			}))
+			if _, err := client.Check(context.Background(),
+				upstream.CheckRequest{TICID: 1, Candidates: []upstream.CheckCandidate{{PeriodDays: 1, T0BJD: 2458000}}},
+				func(upstream.Progress) {}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestCheckNeverTurnsAFailureIntoAnAnswer(t *testing.T) {
 	type stream = grpc.ServerStreamingServer[lesathv1.CheckCandidatesEvent]
 	for name, tc := range map[string]struct {
@@ -147,6 +183,19 @@ func TestCheckNeverTurnsAFailureIntoAnAnswer(t *testing.T) {
 			event.GetResult().GaiaRelease = ""
 			return s.Send(event)
 		}, upstream.KindInternal},
+		"another star": {altered(func(r *lesathv1.StarResult) { r.Star = "TIC2" }), upstream.KindInternal},
+		"no star":      {altered(func(r *lesathv1.StarResult) { r.Star = "" }), upstream.KindInternal},
+		"nothing found beside a warning": {altered(func(r *lesathv1.StarResult) {
+			r.Candidates[0].Answer = lesathv1.Answer_ANSWER_NOTHING_FOUND
+		}), upstream.KindInternal},
+		"nothing found when neither swing nor neighbour could look": {altered(func(r *lesathv1.StarResult) {
+			r.Candidates[0].Answer = lesathv1.Answer_ANSWER_NOTHING_FOUND
+			r.Candidates[0].Swing.Answer = lesathv1.Answer_ANSWER_NOT_ENOUGH_DATA
+		}), upstream.KindInternal},
+		"a warning no check gave": {altered(func(r *lesathv1.StarResult) {
+			r.Candidates[0].Swing.Answer = lesathv1.Answer_ANSWER_NOTHING_FOUND
+		}), upstream.KindInternal},
+		"an answer without a Gaia star": {altered(func(r *lesathv1.StarResult) { r.GaiaSourceId = "" }), upstream.KindInternal},
 		"missing candidate": {func(_ *lesathv1.CheckCandidatesRequest, s stream) error {
 			event := starResult(lesathv1.Answer_ANSWER_WARNING)
 			event.GetResult().Candidates = nil

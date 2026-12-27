@@ -148,7 +148,23 @@ func (l *lesathClient) Check(ctx context.Context, req CheckRequest, onProgress f
 		return StarCheck{}, &Error{Kind: KindInternal, Message: fmt.Sprintf(
 			"%d candidates were checked, %d were requested", len(result.GetCandidates()), len(req.Candidates))}
 	}
+	if want := fmt.Sprintf("TIC%d", req.TICID); result.GetStar() != want {
+		return StarCheck{}, &Error{Kind: KindInternal, Message: fmt.Sprintf("%q was checked, %s was requested", result.GetStar(), want)}
+	}
 	return fromStarResult(result)
+}
+
+// consistent reports whether the overall answer follows from the three checks. The orbit check alone
+// cannot say "nothing found", because Gaia lists no orbit for most stars.
+func (c CandidateCheck) consistent() bool {
+	want := AnswerNotEnoughData
+	switch {
+	case c.Orbit.Answer == AnswerWarning || c.Swing.Answer == AnswerWarning || c.Neighbour.Answer == AnswerWarning:
+		want = AnswerWarning
+	case c.Swing.Answer == AnswerNothingFound || c.Neighbour.Answer == AnswerNothingFound:
+		want = AnswerNothingFound
+	}
+	return c.Answer == want
 }
 
 func fromStarResult(r *lesathv1.StarResult) (StarCheck, error) {
@@ -180,6 +196,14 @@ func fromStarResult(r *lesathv1.StarResult) (StarCheck, error) {
 	}
 	if failure != nil {
 		return StarCheck{}, failure
+	}
+	for _, c := range out.Candidates {
+		if !c.consistent() {
+			return StarCheck{}, &Error{Kind: KindInternal, Message: fmt.Sprintf("the answer %q does not follow from its checks", c.Answer)}
+		}
+		if out.GaiaSourceID == "" && c.Answer != AnswerNotEnoughData {
+			return StarCheck{}, &Error{Kind: KindInternal, Message: fmt.Sprintf("the answer %q names no Gaia star", c.Answer)}
+		}
 	}
 	return out, nil
 }
