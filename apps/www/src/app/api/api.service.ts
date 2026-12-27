@@ -72,10 +72,15 @@ export class ApiService {
     return this.post<Target>(API_ROUTES.resolveTarget, body);
   }
 
-  starInfo(ra_deg: number, dec_deg: number): Observable<StarInfo> {
+  starInfo(
+    ra_deg: number,
+    dec_deg: number,
+    mission?: Mission,
+  ): Observable<StarInfo> {
     return this.get<StarInfo>(API_ROUTES.starInfo, {
       ra_deg: String(ra_deg),
       dec_deg: String(dec_deg),
+      ...(mission && { mission }),
     });
   }
 

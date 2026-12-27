@@ -3,8 +3,8 @@ import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { catchError, EMPTY, pipe, switchMap, tap } from 'rxjs';
 import { ApiRequestError, ApiService } from '../api/api.service';
-import type { StarDetails, Target } from '../api/api.types';
-import { missionOfName } from '../utils/mission';
+import type { Mission, StarDetails, Target } from '../api/api.types';
+import { missionOf, missionOfName } from '../utils/mission';
 
 interface StarInfoState {
   target: Target | null;
@@ -17,6 +17,7 @@ interface StarInfoState {
 interface Position {
   ra_deg: number;
   dec_deg: number;
+  mission?: Mission;
 }
 
 type Lookup = Position | { query: string };
@@ -39,7 +40,7 @@ export const StarInfoStore = signalStore(
         switchMap((lookup) =>
           ('query' in lookup
             ? api.starInfoByQuery(lookup.query, missionOfName(lookup.query))
-            : api.starInfo(lookup.ra_deg, lookup.dec_deg)
+            : api.starInfo(lookup.ra_deg, lookup.dec_deg, lookup.mission)
           ).pipe(
             tap((info) =>
               patchState(store, {
@@ -58,7 +59,9 @@ export const StarInfoStore = signalStore(
     );
     return {
       // SIMBAD picks the star nearest the position, so any star has details, mission target or not.
-      locate: (ra_deg: number, dec_deg: number) => fetch({ ra_deg, dec_deg }),
+      // The mission decides between the entries of a star that is in more than one catalogue.
+      locate: (ra_deg: number, dec_deg: number, mission?: Mission) =>
+        fetch({ ra_deg, dec_deg, mission }),
       // The API resolves the name through Shaula, so no sky viewer is involved.
       lookup: (query: string) => fetch({ query }),
       load: (target: Target) => {
@@ -70,7 +73,8 @@ export const StarInfoStore = signalStore(
         ) {
           return;
         }
-        fetch(target);
+        const { ra_deg, dec_deg } = target;
+        fetch({ ra_deg, dec_deg, mission: missionOf(target) });
       },
       reset: () => patchState(store, empty),
     };

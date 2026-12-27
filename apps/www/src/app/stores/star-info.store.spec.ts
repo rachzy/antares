@@ -35,7 +35,7 @@ describe('StarInfoStore', () => {
     starInfo.mockReturnValue(of(info));
     const store = TestBed.inject(StarInfoStore);
     store.load(target);
-    expect(starInfo).toHaveBeenCalledWith(284.43, 49.3);
+    expect(starInfo).toHaveBeenCalledWith(284.43, 49.3, 'Kepler');
     expect(store.details()).toEqual(info.star);
     expect(store.loading()).toBe(false);
     expect(store.failed()).toBe(false);
@@ -44,8 +44,8 @@ describe('StarInfoStore', () => {
   it('locates the star at a position and keeps the target the API found', () => {
     starInfo.mockReturnValue(of(info));
     const store = TestBed.inject(StarInfoStore);
-    store.locate(284.4301, 49.3002);
-    expect(starInfo).toHaveBeenCalledWith(284.4301, 49.3002);
+    store.locate(284.4301, 49.3002, 'TESS');
+    expect(starInfo).toHaveBeenCalledWith(284.4301, 49.3002, 'TESS');
     expect(store.target()).toEqual(target);
     expect(store.details()).toEqual(info.star);
   });
@@ -55,8 +55,11 @@ describe('StarInfoStore', () => {
     ['toi-700.01', 'TESS'],
     ['TOI 700 d', 'TESS'],
     ['EPIC 201111557', 'K2'],
+    ['EPIC-201111557.01', 'K2'],
     ['ktwo201111557', 'K2'],
     ['K2-18 b', 'K2'],
+    ['K2 18 b', 'K2'],
+    ['KIC-8120608', 'Kepler'],
     ['KIC 8120608', 'Kepler'],
     ['Kepler-90', undefined],
     ['Pi Mensae', undefined],

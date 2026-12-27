@@ -191,7 +191,7 @@ describe('Select', () => {
     const { zoom, button } = await mount();
     await zoom(MAX_CONFIRM_FOV_DEG / 2);
     button('Confirm star')?.click();
-    expect(locate).toHaveBeenCalledWith(291.03, 48.14);
+    expect(locate).toHaveBeenCalledWith(291.03, 48.14, undefined);
     expect(resolveByPosition).not.toHaveBeenCalled();
   });
 
@@ -200,7 +200,7 @@ describe('Select', () => {
     await zoom(MAX_CONFIRM_FOV_DEG / 2);
     center = [10.5, -20.25];
     button('Confirm star')?.click();
-    expect(locate).toHaveBeenCalledWith(10.5, -20.25);
+    expect(locate).toHaveBeenCalledWith(10.5, -20.25, undefined);
   });
 
   it('shows the already confirmed star on return', async () => {

@@ -57,8 +57,9 @@ type Located struct {
 // error means no service could be reached.
 type Source interface {
 	Lookup(ctx context.Context, q Query) (Star, error)
-	// Locate finds the star at a position (ICRS degrees), or returns ErrNotFound.
-	Locate(ctx context.Context, ra, dec float64) (Located, error)
+	// Locate finds the star at a position (ICRS degrees), or returns ErrNotFound. For a star in
+	// several mission catalogues it takes the entry in prefer, else the first of KIC, EPIC and TIC.
+	Locate(ctx context.Context, ra, dec float64, prefer string) (Located, error)
 }
 
 var (

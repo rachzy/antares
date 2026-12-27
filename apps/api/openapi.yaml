@@ -191,7 +191,8 @@ paths:
         Send either `query`, or both `ra_deg` and `dec_deg`, never both. A `query` is resolved through
         Shaula; a position is matched to the nearest SIMBAD object within a few arcseconds, so it
         works for any star, and `target.catalog` is empty when SIMBAD knows no Kepler, K2 or TESS
-        entry for it. The star is then looked up in SIMBAD (aliases, spectral type, distance, magnitude) and the NASA Exoplanet
+        entry for it. With a position, `mission` picks the entry of a star that is in several of those
+        catalogues; without it the order is Kepler, K2, TESS. The star is then looked up in SIMBAD (aliases, spectral type, distance, magnitude) and the NASA Exoplanet
         Archive (stellar parameters and known planets). Either service can be missing from
         `star.sources`; a star neither knows has empty details. Answers are cached in memory for
         `ANTARES_CATALOG_TTL`. If both services are down the answer is `503`.

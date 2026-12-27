@@ -52,9 +52,11 @@ describe('ApiService', () => {
   it('gets starInfo from the targets/info route with the position', () => {
     const base = TestBed.inject(API_BASE_URL);
     let out: unknown;
-    api.starInfo(284.43, 49.3).subscribe((v) => (out = v));
+    api.starInfo(284.43, 49.3).subscribe();
+    http.expectOne(`${base}/targets/info?ra_deg=284.43&dec_deg=49.3`);
+    api.starInfo(284.43, 49.3, 'TESS').subscribe((v) => (out = v));
     const req = http.expectOne(
-      `${base}/targets/info?ra_deg=284.43&dec_deg=49.3`,
+      `${base}/targets/info?ra_deg=284.43&dec_deg=49.3&mission=TESS`,
     );
     expect(req.request.method).toBe('GET');
     req.flush({ star: { sources: [] } });

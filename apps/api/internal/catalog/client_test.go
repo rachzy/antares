@@ -233,7 +233,7 @@ func TestLocateFindsTheNearestStarAndItsMissionEntry(t *testing.T) {
 	nasa := nasaServer(t, map[string]string{"cumulative": kepler90KOI, "pscomppars": `[]`})
 	defer nasa.Close()
 
-	got, err := catalog.NewClient(simbad.URL, nasa.URL).Locate(context.Background(), 284.43, 49.30)
+	got, err := catalog.NewClient(simbad.URL, nasa.URL).Locate(context.Background(), 284.43, 49.30, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestLocateWorksForAStarWithoutAMissionEntry(t *testing.T) {
 	nasa := nasaServer(t, nil)
 	defer nasa.Close()
 
-	got, err := catalog.NewClient(simbad.URL, nasa.URL).Locate(context.Background(), 295.46, 50.51)
+	got, err := catalog.NewClient(simbad.URL, nasa.URL).Locate(context.Background(), 295.46, 50.51, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestLocateWorksForAStarWithoutAMissionEntry(t *testing.T) {
 func TestLocateReportsNothingNearThePosition(t *testing.T) {
 	simbad := locateServer(t, `{"data": []}`, `{"data": []}`)
 	defer simbad.Close()
-	if _, err := catalog.NewClient(simbad.URL, simbad.URL).Locate(context.Background(), 10, 10); !errors.Is(err, catalog.ErrNotFound) {
+	if _, err := catalog.NewClient(simbad.URL, simbad.URL).Locate(context.Background(), 10, 10, ""); !errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -274,13 +274,13 @@ func TestLocateReportsNothingNearThePosition(t *testing.T) {
 func TestLocateFailsWhenSimbadIsDown(t *testing.T) {
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
 	defer down.Close()
-	_, err := catalog.NewClient(down.URL, down.URL).Locate(context.Background(), 10, 10)
+	_, err := catalog.NewClient(down.URL, down.URL).Locate(context.Background(), 10, 10, "")
 	if err == nil || errors.Is(err, catalog.ErrNotFound) {
 		t.Fatalf("err = %v", err)
 	}
 }
 
-func (c *counting) Locate(context.Context, float64, float64) (catalog.Located, error) {
+func (c *counting) Locate(context.Context, float64, float64, string) (catalog.Located, error) {
 	return catalog.Located{}, catalog.ErrNotFound
 }
 
@@ -291,7 +291,7 @@ func TestLocateNamesAStarByItsCommonNameAndKeepsTheDesignation(t *testing.T) {
 	nasa := nasaServer(t, nil)
 	defer nasa.Close()
 
-	got, err := catalog.NewClient(simbad.URL, nasa.URL).Locate(context.Background(), 247.35, -26.43)
+	got, err := catalog.NewClient(simbad.URL, nasa.URL).Locate(context.Background(), 247.35, -26.43, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,11 +307,33 @@ func TestLocatePrefersAFamiliarDesignationOverATICNumber(t *testing.T) {
 	nasa := nasaServer(t, map[string]string{"pscomppars": `[]`})
 	defer nasa.Close()
 
-	got, err := catalog.NewClient(simbad.URL, nasa.URL).Locate(context.Background(), 247.35, -26.43)
+	got, err := catalog.NewClient(simbad.URL, nasa.URL).Locate(context.Background(), 247.35, -26.43, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Catalog != "TIC" || got.CatalogID != "175934060" || got.Designation != "HIP 80763" || got.DisplayName != "Antares" {
 		t.Errorf("located = %+v", got)
+	}
+}
+
+func TestLocateTakesTheEntryOfTheWantedCatalogue(t *testing.T) {
+	for _, c := range []struct{ prefer, catalog, designation string }{
+		{"", "KIC", "KIC 10666592"},
+		{"KIC", "KIC", "KIC 10666592"},
+		{"TIC", "TIC", "TIC 424865156"},
+		{"EPIC", "KIC", "KIC 10666592"}, // it has no EPIC number
+	} {
+		simbad := locateServer(t, `{"data": [[5, "BD+47  2846", 292.25, 47.97, "F8", "*", 2.9]]}`,
+			`{"data": [["KIC 10666592"], ["TIC 424865156"], ["HAT-P-7"]]}`)
+		nasa := nasaServer(t, map[string]string{"cumulative": `[]`, "pscomppars": `[]`})
+		got, err := catalog.NewClient(simbad.URL, nasa.URL).Locate(context.Background(), 292.25, 47.97, c.prefer)
+		simbad.Close()
+		nasa.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Catalog != c.catalog || got.Designation != c.designation {
+			t.Errorf("prefer %q: located = %+v; want %s", c.prefer, got, c.designation)
+		}
 	}
 }

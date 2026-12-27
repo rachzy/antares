@@ -20,7 +20,6 @@ import { ApiRequestError, ApiService } from '../api/api.service';
 import type {
   ExtractRequest,
   JobResult,
-  Mission,
   PredictResult,
   SubscriptionEvent,
   SubscriptionView,
@@ -28,6 +27,7 @@ import type {
   VetRequest,
 } from '../api/api.types';
 import { UploadClient, type UploadedCurve } from '../api/upload-client';
+import { missionOf } from '../utils/mission';
 import { PipelineStore } from './pipeline.store';
 import { SubscriptionStore } from './subscription.store';
 
@@ -63,14 +63,6 @@ interface Saved {
 }
 
 const KEY = 'antares.run';
-const MISSIONS: Record<string, Mission> = {
-  KIC: 'Kepler',
-  EPIC: 'K2',
-  TIC: 'TESS',
-};
-
-export const missionOf = (star: Target): Mission | undefined =>
-  MISSIONS[star.catalog];
 
 function archiveRequest(star: Target, downloadAll: boolean) {
   const mission = missionOf(star);
