@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 
 import grpc
+import numpy as np
 import pytest
 from antares.lesath.v1 import lesath_pb2, lesath_pb2_grpc
 from google.protobuf.json_format import MessageToDict
 from lesath import api
+from lesath import swing as library_swing
+from lesath.types import Velocities
 
 from lesath_service import servicer as servicer_module
 from lesath_service.server import build_server
@@ -236,3 +240,58 @@ def test_the_servicer_works_without_a_cache(check):
 
     list(LesathServicer(None).CheckCandidates(request(), Context()))
     assert check.calls[0][2] is None
+
+
+ROUND = {"swing_km_s": 33.7, "significance": 40.0, "chance": 0.005}
+STRETCHED = {
+    "elongated_swing_km_s": 24.7,
+    "elongated_significance": 12.0,
+    "elongated_chance": 0.004,
+    "elongated_margin": 2.0,
+}
+
+
+@pytest.mark.parametrize(
+    ("changed", "fit"),
+    [
+        ({}, "round"),
+        ({"elongated_margin": 1.4}, "round"),
+        ({"swing_km_s": 0.9}, "elongated"),
+        ({"significance": 4.9}, "elongated"),
+        ({"chance": 0.02}, "elongated"),
+        ({"swing_km_s": 0.9, "elongated_significance": 5.9}, None),
+        ({"swing_km_s": 0.9, "elongated_swing_km_s": 1.5}, None),
+        ({"swing_km_s": 0.9, "elongated_chance": 0.006}, None),
+        ({"swing_km_s": 0.9, "elongated_margin": 1.4}, None),
+    ],
+)
+def test_a_swing_warning_names_the_orbit_that_caused_it(client, check, changed, fit):
+    numbers = {"planet_limit_km_s": 1.55} | ROUND | STRETCHED | changed
+    check.run = lambda candidates, progress: star_result(candidates, **numbers)
+    swing = list(client.CheckCandidates(request()))[-1].result.candidates[0].swing
+    assert MessageToDict(swing.numbers).get("warning_fit") == fit
+
+
+@pytest.mark.parametrize(
+    ("speeds", "fit"),
+    [
+        (lambda phase: -30 * np.sin(2 * np.pi * phase), "round"),
+        (lambda phase: 10 * np.exp(-((np.minimum(phase, 1 - phase) / 0.08) ** 2)), "elongated"),
+        (lambda phase: 0.3 * np.cos(2 * np.pi * phase), None),
+    ],
+    ids=["round", "stretched", "steady"],
+)
+def test_the_library_itself_warns_from_the_named_orbit(client, check, speeds, fit):
+    t = np.sort(np.random.default_rng(1).uniform(2456900, 2458900, 30))
+    velocities = Velocities(t, speeds(((t - 2458000.0) / 10.0) % 1), np.full(30, 0.5))
+    swing = library_swing.check(api.Candidate(10.0, 2458000.0, None, None), velocities, "TIC1")
+    assert (swing.answer is api.Answer.WARNING) == (fit is not None)
+
+    def run(candidates, progress):
+        quiet = api.CheckResult(api.Answer.NOTHING_FOUND, "nothing")
+        result = api.CandidateResult(candidates[0], swing.answer, quiet, swing, quiet)
+        return dataclasses.replace(star_result(candidates), candidates=(result,))
+
+    check.run = run
+    sent = list(client.CheckCandidates(request()))[-1].result.candidates[0].swing
+    assert MessageToDict(sent.numbers).get("warning_fit") == fit

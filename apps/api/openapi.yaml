@@ -1066,7 +1066,9 @@ components:
         numbers:
           type: [object, 'null']
           additionalProperties: true
-          description: The values behind the answer, for example `swing_km_s`.
+          description: |
+            The values behind the answer. In a swing warning `warning_fit` names the orbit that caused
+            it: `round` (see `swing_km_s`) or `elongated` (see `elongated_swing_km_s`).
 
     VetResult:
       type: object

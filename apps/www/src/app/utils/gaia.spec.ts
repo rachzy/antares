@@ -98,14 +98,43 @@ describe('gaiaChecks', () => {
   });
 
   it('adds the measured swing and the planet limit to a swing warning', () => {
-    const numbers = { swing_km_s: 33.7405, planet_limit_km_s: 1.54938 };
+    const numbers = {
+      warning_fit: 'round',
+      swing_km_s: 33.7405,
+      planet_limit_km_s: 1.54938,
+    };
     const [, swing] = gaiaChecks(
       candidate({ swing: check('warning', 'r', numbers) }),
     );
     expect(swing.answer).toBe('warning (33.7 km/s, a planet allows 1.55)');
     const [, unknown] = gaiaChecks(
-      candidate({ swing: check('warning', 'r', { swing_km_s: null }) }),
+      candidate({
+        swing: check('warning', 'r', { ...numbers, swing_km_s: null }),
+      }),
     );
     expect(unknown.answer).toBe('warning');
+  });
+
+  it('shows the swing of the stretched orbit when only that one warns', () => {
+    const numbers = {
+      warning_fit: 'elongated',
+      swing_km_s: 0.9,
+      elongated_swing_km_s: 24.7198,
+      planet_limit_km_s: 1.54938,
+    };
+    const [, swing] = gaiaChecks(
+      candidate({ swing: check('warning', 'r', numbers) }),
+    );
+    expect(swing.answer).toBe(
+      'warning (24.7 km/s on a stretched orbit, a planet allows 1.55)',
+    );
+  });
+
+  it('shows no swing when the answer does not say which orbit warned', () => {
+    const numbers = { swing_km_s: 0.9, planet_limit_km_s: 1.54938 };
+    const [, swing] = gaiaChecks(
+      candidate({ swing: check('warning', 'r', numbers) }),
+    );
+    expect(swing.answer).toBe('warning');
   });
 });

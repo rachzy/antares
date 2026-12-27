@@ -196,7 +196,11 @@ export const gaia = {
       answer: 'warning',
       reason:
         'the star swings in step with the dips, too strongly for a planet',
-      numbers: { swing_km_s: 33.74, planet_limit_km_s: 1.549 },
+      numbers: {
+        warning_fit: 'round',
+        swing_km_s: 33.74,
+        planet_limit_km_s: 1.549,
+      },
     },
     neighbour: timingUnknown,
   }),

@@ -73,8 +73,12 @@ export function gaiaChecks(
   }));
 }
 
+// Lesath fits a round and a stretched orbit, and either can warn alone. Only the one that did explains the warning.
 function swingNumbers({ answer, numbers }: GaiaCheck): string {
-  const swing = numbers?.['swing_km_s'];
+  const fit = numbers?.['warning_fit'];
+  if (fit !== 'round' && fit !== 'elongated') return '';
+  const stretched = fit === 'elongated';
+  const swing = numbers?.[stretched ? 'elongated_swing_km_s' : 'swing_km_s'];
   const limit = numbers?.['planet_limit_km_s'];
   if (
     answer !== 'warning' ||
@@ -83,5 +87,6 @@ function swingNumbers({ answer, numbers }: GaiaCheck): string {
   )
     return '';
   const short = (v: number) => String(+v.toPrecision(3));
-  return ` (${short(swing)} km/s, a planet allows ${short(limit)})`;
+  const orbit = stretched ? ' on a stretched orbit' : '';
+  return ` (${short(swing)} km/s${orbit}, a planet allows ${short(limit)})`;
 }
