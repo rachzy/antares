@@ -21,6 +21,7 @@ type Backend interface {
 	Resolve(ctx context.Context, in service.ResolveInput) (store.Target, error)
 	Extract(ctx context.Context, in service.ExtractInput) (service.Outcome, error)
 	Analyze(ctx context.Context, in service.ExtractInput) (service.Outcome, error)
+	Vet(ctx context.Context, in service.ExtractInput) (service.VetOutcome, error)
 	Predict(ctx context.Context, in service.PredictInput) (service.PredictResult, error)
 	Runs(ctx context.Context) ([]upstream.Run, error)
 	RunSettings(ctx context.Context, runID string) (upstream.RunSettings, error)
@@ -64,6 +65,7 @@ var routes = []route{
 	{Route{"POST", "/ml/predict"}, (*API).predict},
 	{Route{"POST", "/pipeline/extract"}, (*API).extract},
 	{Route{"POST", "/analyze"}, (*API).analyze},
+	{Route{"POST", "/vet"}, (*API).vet},
 	{Route{"GET", "/subscription/{token}"}, (*API).subscription},
 	{Route{"GET", "/subscription/{token}/features"}, (*API).subscriptionFeatures},
 	{Route{"GET", "/openapi.yaml"}, (*API).spec},

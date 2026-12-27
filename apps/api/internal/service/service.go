@@ -77,8 +77,12 @@ type Service struct {
 	Jobs        jobs.Store
 	Hub         *hub.Hub
 	Sched       *jobs.Scheduler
-	Shaula      upstream.Shaula
-	Fang        upstream.Fang
+	// VetSched runs the vet jobs apart from Sched's, so Gaia never holds up an extraction.
+	VetSched   *jobs.Scheduler
+	GaiaChecks cache.GaiaCheckCache
+	Shaula     upstream.Shaula
+	Fang       upstream.Fang
+	Lesath     upstream.Lesath
 	// Catalog supplies star details; nil disables GET /targets/info.
 	Catalog catalog.Source
 	Clock   func() time.Time
@@ -90,6 +94,8 @@ type Service struct {
 	mu            sync.RWMutex
 	shaulaVersion string
 	fangVersion   string
+	lesathVersion upstream.GaiaVersion
+	lesathDown    bool
 }
 
 func (s *Service) log() *slog.Logger {

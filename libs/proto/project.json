@@ -12,17 +12,19 @@
       "outputs": [
         "{projectRoot}/gen/go",
         "{workspaceRoot}/apps/shaula/src/gen",
-        "{workspaceRoot}/apps/fang/src/gen"
+        "{workspaceRoot}/apps/fang/src/gen",
+        "{workspaceRoot}/apps/lesath/src/gen"
       ],
       "options": {
         "cwd": "libs/proto",
         "parallel": false,
         "commands": [
-          "mkdir -p gen/go ../../apps/shaula/src/gen ../../apps/fang/src/gen",
-          "PATH=\"$PATH:$(go env GOPATH)/bin\" protoc -I . --go_out=gen/go --go_opt=module=github.com/rachzy/antares/libs/proto/gen/go --go-grpc_out=gen/go --go-grpc_opt=module=github.com/rachzy/antares/libs/proto/gen/go antares/shaula/v1/shaula.proto antares/fang/v1/fang.proto",
+          "mkdir -p gen/go ../../apps/shaula/src/gen ../../apps/fang/src/gen ../../apps/lesath/src/gen",
+          "PATH=\"$PATH:$(go env GOPATH)/bin\" protoc -I . --go_out=gen/go --go_opt=module=github.com/rachzy/antares/libs/proto/gen/go --go-grpc_out=gen/go --go-grpc_opt=module=github.com/rachzy/antares/libs/proto/gen/go antares/shaula/v1/shaula.proto antares/fang/v1/fang.proto antares/lesath/v1/lesath.proto",
           "cd ../../apps/shaula && uv run python -m grpc_tools.protoc -I ../../libs/proto --python_out=src/gen --pyi_out=src/gen --grpc_python_out=src/gen antares/shaula/v1/shaula.proto",
           "cd ../../apps/fang && uv run python -m grpc_tools.protoc -I ../../libs/proto --python_out=src/gen --pyi_out=src/gen --grpc_python_out=src/gen antares/fang/v1/fang.proto",
-          "node ../../libs/proto/tools/add-init-files.mjs ../../apps/shaula/src/gen ../../apps/fang/src/gen"
+          "cd ../../apps/lesath && uv run python -m grpc_tools.protoc -I ../../libs/proto --python_out=src/gen --pyi_out=src/gen --grpc_python_out=src/gen antares/lesath/v1/lesath.proto",
+          "node ../../libs/proto/tools/add-init-files.mjs ../../apps/shaula/src/gen ../../apps/fang/src/gen ../../apps/lesath/src/gen"
         ]
       }
     }

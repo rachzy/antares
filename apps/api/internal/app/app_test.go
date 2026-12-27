@@ -30,6 +30,7 @@ type rig struct {
 	srv    *httptest.Server
 	shaula *fake.Shaula
 	fang   *fake.Fang
+	lesath *fake.Lesath
 	app    *app.App
 }
 
@@ -52,11 +53,11 @@ func newRigWithDB(t *testing.T, db *sql.DB, env map[string]string, setup func(*f
 	if err != nil {
 		t.Fatal(err)
 	}
-	shaula, fang := &fake.Shaula{}, &fake.Fang{}
+	shaula, fang, lesath := &fake.Shaula{}, &fake.Fang{}, &fake.Lesath{}
 	if setup != nil {
 		setup(shaula, fang)
 	}
-	application, err := app.New(context.Background(), cfg, db, shaula, fang, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	application, err := app.New(context.Background(), cfg, db, shaula, fang, lesath, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func newRigWithDB(t *testing.T, db *sql.DB, env map[string]string, setup func(*f
 		defer cancel()
 		_ = application.Shutdown(ctx)
 	})
-	return &rig{srv: srv, shaula: shaula, fang: fang, app: application}
+	return &rig{srv: srv, shaula: shaula, fang: fang, lesath: lesath, app: application}
 }
 
 func (g *rig) post(t *testing.T, path, body string) (int, map[string]any) {
@@ -381,7 +382,7 @@ func TestTickRemovesExpiredSubscriptionsAndOrphanedJobs(t *testing.T) {
 		return ""
 	})
 	cfg.DBPath = t.TempDir() + "/test.db"
-	application, err := app.New(ctx, cfg, db, &fake.Shaula{}, &fake.Fang{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	application, err := app.New(ctx, cfg, db, &fake.Shaula{}, &fake.Fang{}, &fake.Lesath{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -480,7 +481,7 @@ func TestVersionRefreshIsBounded(t *testing.T) {
 	cfg, _ := config.Load(func(string) string { return "" })
 	cfg.DBPath = t.TempDir() + "/test.db"
 	start := time.Now()
-	application, err := app.New(context.Background(), cfg, testdb.Open(t), &hangingShaula{}, &fake.Fang{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	application, err := app.New(context.Background(), cfg, testdb.Open(t), &hangingShaula{}, &fake.Fang{}, &fake.Lesath{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,7 +542,7 @@ func TestAHangingShaulaStillLetsFangsVersionBeRead(t *testing.T) {
 	defer app.SetVersionTimeout(50 * time.Millisecond)()
 	cfg, _ := config.Load(func(string) string { return "" })
 	cfg.DBPath = t.TempDir() + "/test.db"
-	application, err := app.New(context.Background(), cfg, testdb.Open(t), &hangingShaula{}, &contextFang{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	application, err := app.New(context.Background(), cfg, testdb.Open(t), &hangingShaula{}, &contextFang{}, &fake.Lesath{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -43,6 +43,23 @@ services:
           "import socket; socket.create_connection(('127.0.0.1', 50052), 2)",
         ]
 
+  lesath:
+    image: antares-lesath:local
+    build:
+      context: .
+      dockerfile: apps/lesath/Dockerfile
+    volumes:
+      - antares-lesath-cache:/var/cache/lesath
+    healthcheck:
+      <<: *python-healthcheck
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import socket; socket.create_connection(('127.0.0.1', 50053), 2)",
+        ]
+
   api:
     image: antares-api:local
     build:
@@ -51,6 +68,7 @@ services:
     environment:
       ANTARES_SHAULA_ADDR: shaula:50051
       ANTARES_FANG_ADDR: fang:50052
+      ANTARES_LESATH_ADDR: lesath:50053
       ANTARES_ALLOWED_ORIGINS: ${ANTARES_ALLOWED_ORIGINS:-http://localhost:${WWW_PORT:-8080},http://127.0.0.1:${WWW_PORT:-8080}}
     volumes:
       - antares-api-data:/var/lib/antares
@@ -71,4 +89,5 @@ services:
 volumes:
   antares-shaula-cache:
   antares-fang-models:
+  antares-lesath-cache:
   antares-api-data:

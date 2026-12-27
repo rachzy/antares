@@ -162,6 +162,62 @@ describe('RunStore', () => {
     expect(store.score().result?.predictions).toEqual([{ score: 0.9 }]);
     expect(extract).toHaveBeenCalledTimes(1);
   });
+
+  describe('vetRequest', () => {
+    const tess: Target = { ...star, catalog: 'TIC', catalog_id: '1' };
+    const scored = (...labels: string[]) =>
+      ({
+        ...scores,
+        model_run_id: 'run-1',
+        features_hash: 'hash-1',
+        predictions: labels.map((prediction) => ({ prediction })),
+      }) as JobResult;
+    const analysed = (
+      target: Target,
+      result: JobResult,
+      { all = false, upload = null as typeof uploadedCurve | null } = {},
+    ) => {
+      const store = setup();
+      store.confirm(target, upload);
+      store.startExtract(all);
+      runJob('e', features);
+      if (upload) predict.mockReturnValue(of({ ...result, cached: false }));
+      store.startScore();
+      expect(store.vetRequest()).toBeNull();
+      if (!upload) runJob('s', result);
+      expect(store.score().status).toBe('done');
+      return store;
+    };
+
+    it('names the scored analysis of a TESS star with a likely planet', () => {
+      const store = analysed(tess, scored('UNLIKELY', 'POTENTIAL'), {
+        all: true,
+      });
+      expect(store.vetRequest()).toEqual({
+        ra_deg: 286.8,
+        dec_deg: 49.3,
+        mission: 'TESS',
+        download_all: true,
+        run_id: 'run-1',
+        features_hash: 'hash-1',
+      });
+      expect(analyze).toHaveBeenLastCalledWith({
+        ra_deg: 286.8,
+        dec_deg: 49.3,
+        mission: 'TESS',
+        download_all: true,
+      });
+    });
+
+    it.each([
+      ['no likely planet', tess, scored('UNLIKELY'), null],
+      ['a Kepler star', star, scored('POTENTIAL'), null],
+      ['an uploaded curve', tess, scored('POTENTIAL'), uploadedCurve],
+    ])('is empty for %s', (_, target, result, upload) => {
+      expect(analysed(target, result, { upload }).vetRequest()).toBeNull();
+    });
+  });
+
   it('starts at select with no star', () => {
     const store = setup();
     expect(store.star()).toBeNull();

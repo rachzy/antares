@@ -16,7 +16,7 @@ func TestLiveQueriesAreAcceptedByTheServices(t *testing.T) {
 	}
 	c := catalog.NewClient("", "")
 
-	got, err := c.Locate(context.Background(), 298.6527, 43.9550) // Kepler-186
+	got, err := c.Locate(context.Background(), 298.6527, 43.9550, "") // Kepler-186
 	if err != nil {
 		t.Fatalf("Locate: %v", err)
 	}

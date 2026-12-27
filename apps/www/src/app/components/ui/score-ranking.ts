@@ -1,5 +1,6 @@
 import { Component, input, output } from '@angular/core';
 import { HlmTableImports } from '@spartan-ng/helm/table';
+import type { GaiaAnswers } from '../../utils/gaia';
 import {
   DASH,
   fixed,
@@ -7,11 +8,12 @@ import {
   periodLabel,
   type ScoredRow,
 } from '../../utils/scoring';
+import { GaiaAnswer } from './gaia-answer';
 
 @Component({
-  imports: [HlmTableImports],
+  imports: [GaiaAnswer, HlmTableImports],
   selector: 'an-score-ranking',
-  host: { class: 'block w-full' },
+  host: { class: '@container block w-full' },
   template: `
     <div hlmTableContainer>
       <table hlmTable class="tabular-nums">
@@ -66,6 +68,17 @@ import {
                 </span>
               </td>
             </tr>
+            @if (gaia().get(r.row); as answer) {
+              <tr hlmTr class="hover:bg-transparent">
+                <td hlmTd colspan="4">
+                  <!-- The table scrolls sideways when narrow; the warning must not. -->
+                  <an-gaia-answer
+                    class="sticky left-2 max-w-[calc(100cqw-1rem)]"
+                    [candidate]="answer"
+                  />
+                </td>
+              </tr>
+            }
           }
         </tbody>
       </table>
@@ -78,6 +91,7 @@ import {
 export class ScoreRanking {
   readonly rows = input.required<ScoredRow[]>();
   readonly selected = input<ScoredRow | null>(null);
+  readonly gaia = input<GaiaAnswers>(new Map());
   readonly picked = output<ScoredRow>();
 
   protected readonly periodLabel = periodLabel;

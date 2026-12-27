@@ -10,7 +10,7 @@ COPY libs/proto ./libs/proto
 RUN cd libs/proto && mkdir -p gen/go && protoc -I . \
       --go_out=gen/go --go_opt=module=github.com/rachzy/antares/libs/proto/gen/go \
       --go-grpc_out=gen/go --go-grpc_opt=module=github.com/rachzy/antares/libs/proto/gen/go \
-      antares/shaula/v1/shaula.proto antares/fang/v1/fang.proto
+      antares/shaula/v1/shaula.proto antares/fang/v1/fang.proto antares/lesath/v1/lesath.proto
 
 COPY apps/api ./apps/api
 RUN cd apps/api && CGO_ENABLED=0 go build -trimpath -o /out/api ./cmd/api

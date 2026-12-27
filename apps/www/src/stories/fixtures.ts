@@ -5,6 +5,8 @@ import type {
   StarDetails,
   SubscriptionEvent,
   Target,
+  VetResult,
+  VettedCandidate,
 } from '../app/api/api.types';
 import type { Stage } from '../app/stores/run.store';
 
@@ -152,6 +154,71 @@ export const jobResult = (withPredictions: boolean): JobResult => ({
       }
     : {}),
 });
+
+const vetted = (
+  over: Pick<VettedCandidate, 'answer' | 'orbit' | 'swing' | 'neighbour'>,
+): VetResult => ({
+  target,
+  cached: false,
+  model_run_id: '20261024-153012',
+  gaia_source_id: '5505717481529404416',
+  gaia_release: 'Gaia DR4',
+  rules_version: '2',
+  candidates: [
+    {
+      index: 0,
+      period_days: 2.470634,
+      t0_bjd: 122.76 + 2457000,
+      duration_hours: 1.8,
+      depth: 0.0131,
+      ...over,
+    },
+  ],
+});
+
+const timingUnknown = {
+  answer: 'not_enough_data' as const,
+  reason:
+    'the uncertainty of the dip timing is unknown, so a guilty neighbour may be missed',
+  numbers: {},
+};
+
+export const gaia = {
+  warning: vetted({
+    answer: 'warning',
+    orbit: {
+      answer: 'warning',
+      reason:
+        'Gaia lists an orbit with this period, and the swing is too strong for a planet',
+      numbers: {},
+    },
+    swing: {
+      answer: 'warning',
+      reason:
+        'the star swings in step with the dips, too strongly for a planet',
+      numbers: {
+        warning_fit: 'round',
+        swing_km_s: 33.74,
+        planet_limit_km_s: 1.549,
+      },
+    },
+    neighbour: timingUnknown,
+  }),
+  nothingFound: vetted({
+    answer: 'nothing_found',
+    orbit: {
+      answer: 'nothing_found',
+      reason: 'Gaia lists no orbit for this star',
+      numbers: {},
+    },
+    swing: {
+      answer: 'nothing_found',
+      reason: 'no swing in step with the dips',
+      numbers: {},
+    },
+    neighbour: timingUnknown,
+  }),
+};
 
 const idle: Stage = {
   status: 'idle',

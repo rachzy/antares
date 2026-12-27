@@ -9,6 +9,7 @@ import type {
   ExtractRequest,
   Health,
   Job,
+  Mission,
   PredictRequest,
   PredictResult,
   ResolveRequest,
@@ -19,6 +20,9 @@ import type {
   SubscriptionView,
   StarInfo,
   Target,
+  VetJob,
+  VetRequest,
+  VetView,
 } from './api.types';
 
 export class ApiRequestError extends Error {
@@ -68,15 +72,23 @@ export class ApiService {
     return this.post<Target>(API_ROUTES.resolveTarget, body);
   }
 
-  starInfo(ra_deg: number, dec_deg: number): Observable<StarInfo> {
+  starInfo(
+    ra_deg: number,
+    dec_deg: number,
+    mission?: Mission,
+  ): Observable<StarInfo> {
     return this.get<StarInfo>(API_ROUTES.starInfo, {
       ra_deg: String(ra_deg),
       dec_deg: String(dec_deg),
+      ...(mission && { mission }),
     });
   }
 
-  starInfoByQuery(query: string): Observable<StarInfo> {
-    return this.get<StarInfo>(API_ROUTES.starInfo, { query });
+  starInfoByQuery(query: string, mission?: Mission): Observable<StarInfo> {
+    return this.get<StarInfo>(API_ROUTES.starInfo, {
+      query,
+      ...(mission && { mission }),
+    });
   }
 
   listRuns(): Observable<Run[]> {
@@ -103,6 +115,14 @@ export class ApiService {
 
   analyze(body: AnalyzeRequest): Observable<Job> {
     return this.post<Job>(API_ROUTES.analyze, body);
+  }
+
+  vet(body: VetRequest): Observable<VetJob> {
+    return this.post<VetJob>(API_ROUTES.vet, body);
+  }
+
+  vetStatus(token: string): Observable<VetView> {
+    return this.get<VetView>(API_ROUTES.subscription(token));
   }
 
   snapshot(token: string): Observable<SubscriptionView> {

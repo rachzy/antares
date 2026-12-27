@@ -56,20 +56,23 @@ type Payload struct {
 }
 
 // Result is a job's output, also returned directly on a cache hit. Cached reports that the features
-// came from the cache; the model fields are empty for extract jobs.
+// came from the cache; the model fields are empty for extract jobs. FeaturesHash names exactly these
+// features, so that Vet checks the analysis a client is showing; uploads have none.
 type Result struct {
 	Source        string           `json:"source,omitempty"`
 	Target        TargetInfo       `json:"target"`
 	Cached        bool             `json:"cached"`
 	ShaulaVersion string           `json:"shaula_version"`
 	Features      []map[string]any `json:"features"`
+	FeaturesHash  string           `json:"features_hash,omitempty"`
 	ModelRunID    string           `json:"model_run_id,omitempty"`
 	SchemaVersion int              `json:"schema_version,omitempty"`
 	Predictions   []map[string]any `json:"predictions,omitempty"`
 }
 
 // Runner executes jobs: it extracts features with Shaula and caches them, then for analyze jobs
-// scores them with Fang and caches the predictions, publishing progress to the job's room.
+// scores them with Fang and caches the predictions, publishing progress to the job's room. Vet jobs
+// only use Lesath and GaiaChecks.
 // ShaulaVersion supplies the version to cache under when an extraction does not report one.
 type Runner struct {
 	Uploads       *Uploads
@@ -79,6 +82,8 @@ type Runner struct {
 	Hub           *hub.Hub
 	Shaula        upstream.Shaula
 	Fang          upstream.Fang
+	Lesath        upstream.Lesath
+	GaiaChecks    cache.GaiaCheckCache
 	Clock         func() time.Time
 	Log           *slog.Logger
 	JobTimeout    time.Duration
@@ -259,13 +264,16 @@ func (r *Runner) internal(jobID string, err error) string {
 	return internalMessage
 }
 
-func (r *Runner) guarded(ctx context.Context, e *execution, job Job) (result Result, err error) {
+func (r *Runner) guarded(ctx context.Context, e *execution, job Job) (result any, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			r.Log.Error("job panicked", "job", job.ID, "panic", recovered)
 			err = errors.New(internalMessage)
 		}
 	}()
+	if job.Kind == KindVet {
+		return r.vet(ctx, e, job)
+	}
 	return r.work(ctx, e, job)
 }
 
@@ -323,7 +331,11 @@ func (r *Runner) work(ctx context.Context, e *execution, job Job) (Result, error
 		return Result{}, fmt.Errorf("cache features: %w", err)
 	}
 
-	result := Result{Target: p.Target, ShaulaVersion: version, Features: rows}
+	hash, err := cache.FeaturesHash(rows)
+	if err != nil {
+		return Result{}, err
+	}
+	result := Result{Target: p.Target, ShaulaVersion: version, Features: rows, FeaturesHash: hash}
 	if job.Kind != KindAnalyze {
 		return result, nil
 	}
@@ -334,10 +346,6 @@ func (r *Runner) work(ctx context.Context, e *execution, job Job) (Result, error
 		return Result{}, &upstreamFailure{service: "model", err: err}
 	}
 	scored := cache.SanitizeRows(prediction.Rows)
-	hash, err := cache.FeaturesHash(rows)
-	if err != nil {
-		return Result{}, err
-	}
 	if err := r.Predictions.Put(ctx, cache.PredictionEntry{
 		FeaturesHash:  hash,
 		ModelRunID:    prediction.ModelRunID,

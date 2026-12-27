@@ -16,10 +16,11 @@ import { HlmAlertDialogImports } from '@spartan-ng/helm/alert-dialog';
 import { HlmAutocompleteImports } from '@spartan-ng/helm/autocomplete';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
-import type { Target } from '../../../api/api.types';
+import type { Mission, Target } from '../../../api/api.types';
 import { RunStore } from '../../../stores/run.store';
 import { StarInfoStore } from '../../../stores/star-info.store';
 import { TargetStore } from '../../../stores/target.store';
+import { missionOf, missionOfName } from '../../../utils/mission';
 import type { ManualLookup } from '../../containers/manual-select/manual-query';
 import { UploadClient, type UploadedCurve } from '../../../api/upload-client';
 import {
@@ -37,6 +38,8 @@ import { simbadUrl } from './simbad-url';
 // The API matches within 4 arcsec; 0.05 deg (180 arcsec) across the view keeps the ring a few arcsec wide.
 export const MAX_CONFIRM_FOV_DEG = 0.05;
 export const KEPLER_ZOOM_FOV_DEG = 0.02;
+// The API matches a position to a star within 5 arcsec, so a view further off than this shows another star.
+const SAME_STAR_DEG = 10 / 3600;
 
 @Component({
   selector: 'an-select',
@@ -67,6 +70,7 @@ export class Select {
     inject(ActivatedRoute).snapshot.queryParamMap;
   private readonly initialQuery = signal(this.initialParams.get('q'));
   private pendingEntry: ManualLookup | null = null;
+  private found: { mission?: Mission; at: [number, number] } | null = null;
   private readonly sky = viewChild(SkyViewer);
   private readonly awaiting = signal(false);
   private readonly extracting = signal(false);
@@ -238,7 +242,19 @@ export class Select {
     const center = this.sky()?.center();
     if (!center) return;
     this.awaiting.set(true);
-    this.starInfo.locate(center[0], center[1]);
+    this.starInfo.locate(center[0], center[1], this.missionAt(center));
+  }
+
+  // A position says nothing about the catalogue, so the name that led there still decides.
+  private missionAt([ra, dec]: [number, number]): Mission | undefined {
+    if (!this.found) return undefined;
+    const [foundRa, foundDec] = this.found.at;
+    const turn = Math.abs(ra - foundRa) % 360;
+    const east =
+      Math.min(turn, 360 - turn) * Math.cos((foundDec * Math.PI) / 180);
+    return Math.hypot(east, dec - foundDec) <= SAME_STAR_DEG
+      ? this.found.mission
+      : undefined;
   }
 
   // The API resolves the entry and fills the star card, so the sky viewer is not needed to extract.
@@ -257,6 +273,10 @@ export class Select {
     if (!entry) return;
     this.mode.set('aladin');
     this.query.set('query' in entry ? entry.query : target.display_name);
+    this.found = {
+      mission: missionOf(target),
+      at: [target.ra_deg, target.dec_deg],
+    };
     void this.sky()?.goto(
       `${target.ra_deg} ${target.dec_deg}`,
       KEPLER_ZOOM_FOV_DEG,
@@ -302,6 +322,7 @@ export class Select {
     const query = this.query().trim();
     if (!query || this.searching()) return;
     this.searching.set(true);
+    this.found = null;
     const busy = [this.run.extract(), this.run.score()].some(
       (s) => s.status === 'running',
     );
@@ -312,6 +333,8 @@ export class Select {
       isKeplerStar(query) ? KEPLER_ZOOM_FOV_DEG : undefined,
     );
     this.searching.set(false);
+    const at = this.sky()?.center();
+    if (found && at) this.found = { mission: missionOfName(query), at };
     if (!found) toast.error(`No object named "${query}" found`);
   }
 
@@ -333,6 +356,6 @@ export class Select {
       return;
     }
     this.extracting.set(true);
-    this.targets.resolveByPosition(star.ra_deg, star.dec_deg);
+    this.targets.resolveByPosition(star.ra_deg, star.dec_deg, missionOf(star));
   }
 }

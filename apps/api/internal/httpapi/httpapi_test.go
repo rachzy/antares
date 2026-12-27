@@ -25,6 +25,7 @@ type stub struct {
 	resolve func(context.Context, service.ResolveInput) (store.Target, error)
 	extract func(context.Context, service.ExtractInput) (service.Outcome, error)
 	analyze func(context.Context, service.ExtractInput) (service.Outcome, error)
+	vet     func(context.Context, service.ExtractInput) (service.VetOutcome, error)
 	predict func(context.Context, service.PredictInput) (service.PredictResult, error)
 	runs    func(context.Context) ([]upstream.Run, error)
 
@@ -66,6 +67,13 @@ func (s *stub) Analyze(ctx context.Context, in service.ExtractInput) (service.Ou
 		return service.Outcome{}, errUnexpected
 	}
 	return s.analyze(ctx, in)
+}
+
+func (s *stub) Vet(ctx context.Context, in service.ExtractInput) (service.VetOutcome, error) {
+	if s.vet == nil {
+		return service.VetOutcome{}, errUnexpected
+	}
+	return s.vet(ctx, in)
 }
 
 func (s *stub) Predict(ctx context.Context, in service.PredictInput) (service.PredictResult, error) {

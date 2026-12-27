@@ -18,11 +18,11 @@ func TestDefaults(t *testing.T) {
 	if cfg.Addr != ":8080" || cfg.DBPath != "antares.db" {
 		t.Fatalf("addr/db = %q/%q", cfg.Addr, cfg.DBPath)
 	}
-	if cfg.ShaulaAddr != "127.0.0.1:50051" || cfg.FangAddr != "127.0.0.1:50052" {
-		t.Fatalf("upstream addrs = %q/%q", cfg.ShaulaAddr, cfg.FangAddr)
+	if cfg.ShaulaAddr != "127.0.0.1:50051" || cfg.FangAddr != "127.0.0.1:50052" || cfg.LesathAddr != "127.0.0.1:50053" {
+		t.Fatalf("upstream addrs = %q/%q/%q", cfg.ShaulaAddr, cfg.FangAddr, cfg.LesathAddr)
 	}
-	if cfg.MaxActive != 2 || cfg.MaxQueue != 50 {
-		t.Fatalf("slots = %d/%d", cfg.MaxActive, cfg.MaxQueue)
+	if cfg.MaxActive != 2 || cfg.MaxVetActive != 2 || cfg.MaxQueue != 50 {
+		t.Fatalf("slots = %d/%d/%d", cfg.MaxActive, cfg.MaxVetActive, cfg.MaxQueue)
 	}
 	want := map[string][2]time.Duration{
 		"grace":     {cfg.PromotionGrace, 30 * time.Second},
@@ -85,10 +85,11 @@ func TestInvalidValuesAreAllReported(t *testing.T) {
 
 func TestLimitsMustBePositive(t *testing.T) {
 	for key, value := range map[string]string{
-		"ANTARES_MAX_ACTIVE":  "0",
-		"ANTARES_RING_SIZE":   "0",
-		"ANTARES_CONN_BUFFER": "-1",
-		"ANTARES_JOB_TIMEOUT": "0s",
+		"ANTARES_MAX_ACTIVE":     "0",
+		"ANTARES_MAX_VET_ACTIVE": "0",
+		"ANTARES_RING_SIZE":      "0",
+		"ANTARES_CONN_BUFFER":    "-1",
+		"ANTARES_JOB_TIMEOUT":    "0s",
 	} {
 		if _, err := Load(env(map[string]string{key: value})); err == nil {
 			t.Errorf("%s=%s was accepted", key, value)

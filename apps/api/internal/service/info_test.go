@@ -15,9 +15,11 @@ type fakeCatalog struct {
 	err     error
 	located catalog.Located
 	at      [2]float64
+	prefer  string
 }
 
-func (f *fakeCatalog) Locate(_ context.Context, ra, dec float64) (catalog.Located, error) {
+func (f *fakeCatalog) Locate(_ context.Context, ra, dec float64, prefer string) (catalog.Located, error) {
+	f.prefer = prefer
 	f.at = [2]float64{ra, dec}
 	return f.located, f.err
 }
@@ -101,5 +103,24 @@ func TestStarInfoByPositionMapsErrors(t *testing.T) {
 	bad := 400.0
 	if _, err := e.svc.StarInfo(context.Background(), service.ResolveInput{RA: &bad, Dec: &dec}); kindOf(t, err) != service.KindInvalid {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestStarInfoByPositionPrefersTheCatalogueOfTheMission(t *testing.T) {
+	fc := &fakeCatalog{}
+	e := newEnv(t, nil)
+	e.svc.Catalog = fc
+	ra, dec := 292.25, 47.97
+	for mission, want := range map[string]string{"": "", "TESS": "TIC", "k2": "EPIC", "Kepler": "KIC"} {
+		if _, err := e.svc.StarInfo(context.Background(), service.ResolveInput{RA: &ra, Dec: &dec, Mission: mission}); err != nil {
+			t.Fatal(err)
+		}
+		if fc.prefer != want {
+			t.Errorf("mission %q asked for %q, want %q", mission, fc.prefer, want)
+		}
+	}
+	_, err := e.svc.StarInfo(context.Background(), service.ResolveInput{RA: &ra, Dec: &dec, Mission: "Hubble"})
+	if kindOf(t, err) != service.KindInvalid {
+		t.Errorf("unknown mission: %v", err)
 	}
 }

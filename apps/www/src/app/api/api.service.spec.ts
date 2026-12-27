@@ -52,9 +52,11 @@ describe('ApiService', () => {
   it('gets starInfo from the targets/info route with the position', () => {
     const base = TestBed.inject(API_BASE_URL);
     let out: unknown;
-    api.starInfo(284.43, 49.3).subscribe((v) => (out = v));
+    api.starInfo(284.43, 49.3).subscribe();
+    http.expectOne(`${base}/targets/info?ra_deg=284.43&dec_deg=49.3`);
+    api.starInfo(284.43, 49.3, 'TESS').subscribe((v) => (out = v));
     const req = http.expectOne(
-      `${base}/targets/info?ra_deg=284.43&dec_deg=49.3`,
+      `${base}/targets/info?ra_deg=284.43&dec_deg=49.3&mission=TESS`,
     );
     expect(req.request.method).toBe('GET');
     req.flush({ star: { sources: [] } });
@@ -69,6 +71,18 @@ describe('ApiService', () => {
     expect(req.request.method).toBe('GET');
     req.flush({ star: { sources: [] } });
     expect(out).toEqual({ star: { sources: [] } });
+  });
+
+  it('asks for a Gaia check and reads its state', () => {
+    const base = TestBed.inject(API_BASE_URL);
+    const body = { ra_deg: 1, dec_deg: 2, mission: 'TESS', run_id: 'r' };
+    api.vet(body).subscribe();
+    const post = http.expectOne(`${base}/vet`);
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual(body);
+    post.flush({ status: 'queued', token: 'a b' });
+    api.vetStatus('a b').subscribe();
+    http.expectOne(`${base}/subscription/a%20b`).flush({ state: 'running' });
   });
 
   it('maps an error envelope and Retry-After', () => {

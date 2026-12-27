@@ -20,13 +20,14 @@ import { ApiRequestError, ApiService } from '../api/api.service';
 import type {
   ExtractRequest,
   JobResult,
-  Mission,
   PredictResult,
   SubscriptionEvent,
   SubscriptionView,
   Target,
+  VetRequest,
 } from '../api/api.types';
 import { UploadClient, type UploadedCurve } from '../api/upload-client';
+import { missionOf } from '../utils/mission';
 import { PipelineStore } from './pipeline.store';
 import { SubscriptionStore } from './subscription.store';
 
@@ -62,11 +63,16 @@ interface Saved {
 }
 
 const KEY = 'antares.run';
-const MISSIONS: Record<string, Mission> = {
-  KIC: 'Kepler',
-  EPIC: 'K2',
-  TIC: 'TESS',
-};
+
+function archiveRequest(star: Target, downloadAll: boolean) {
+  const mission = missionOf(star);
+  return {
+    ra_deg: star.ra_deg,
+    dec_deg: star.dec_deg,
+    ...(mission ? { mission } : {}),
+    ...(downloadAll ? { download_all: true } : {}),
+  };
+}
 
 const idle: Stage = {
   status: 'idle',
@@ -149,6 +155,28 @@ export const RunStore = signalStore(
         return downloadDone() ? 'process' : 'download';
       }),
       candidates: computed(() => store.extract().result?.features.length ?? 0),
+      // Names the scored analysis for the Gaia check, which covers TESS stars from the archive only.
+      vetRequest: computed<VetRequest | null>(
+        () => {
+          const star = store.star();
+          const { status, result } = store.score();
+          if (status !== 'done' || store.upload()) return null;
+          if (!star || missionOf(star) !== 'TESS') return null;
+          const likely = result?.predictions?.some(
+            (row) => row['prediction'] === 'POTENTIAL',
+          );
+          if (!likely || !result?.model_run_id) return null;
+          return {
+            ...archiveRequest(star, store.downloadAll()),
+            mission: 'TESS',
+            run_id: result.model_run_id,
+            ...(result.features_hash && {
+              features_hash: result.features_hash,
+            }),
+          };
+        },
+        { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+      ),
     };
   }),
   withMethods(
@@ -208,14 +236,7 @@ export const RunStore = signalStore(
         const curve = store.upload();
         if (curve) return { upload_token: curve.token };
         const star = store.star();
-        if (!star) return {};
-        const mission = MISSIONS[star.catalog];
-        return {
-          ra_deg: star.ra_deg,
-          dec_deg: star.dec_deg,
-          ...(mission ? { mission } : {}),
-          ...(store.downloadAll() ? { download_all: true } : {}),
-        };
+        return star ? archiveRequest(star, store.downloadAll()) : {};
       };
 
       const scored = (result: JobResult, p: PredictResult): Stage => ({

@@ -1,5 +1,5 @@
 // Package jobs stores jobs and their subscriptions, schedules them onto a bounded number of slots
-// and runs them against Shaula and Fang, publishing progress through the hub.
+// and runs them against Shaula, Fang and Lesath, publishing progress through the hub.
 package jobs
 
 import (
@@ -23,9 +23,11 @@ const (
 	StateFailed  = "failed"
 	StateDropped = "dropped"
 
-	// An extract job stops after the features; an analyze job also scores them with Fang.
+	// An extract job stops after the features; an analyze job also scores them with Fang. A vet
+	// job checks candidates of a saved analysis with Lesath.
 	KindExtract = "extract"
 	KindAnalyze = "analyze"
+	KindVet     = "vet"
 
 	// InterruptedMessage is the error recorded on jobs left active by the API's previous run.
 	InterruptedMessage = "interrupted by an API restart; resubmit"
@@ -35,7 +37,7 @@ const (
 var ErrNotFound = errors.New("job not found")
 
 // Job is a row of the jobs table. At most one active job has a given DedupeKey. Request holds the
-// job's Payload JSON; Result the Result JSON once done; Error the client-facing message once failed
+// job's Payload JSON (VetPayload for a vet job); Result the Result or VetResult JSON once done; Error the client-facing message once failed
 // or dropped. StartedAt and FinishedAt are nil until then.
 type Job struct {
 	ID         string

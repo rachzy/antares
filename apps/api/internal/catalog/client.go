@@ -258,8 +258,9 @@ func cleanID(id string) string {
 // Locate finds the star nearest a position (ICRS degrees) in SIMBAD, then asks the NASA Exoplanet
 // Archive about it when SIMBAD knows its mission catalogue entry. It returns ErrNotFound when no
 // object lies within a few arcseconds, and fails when SIMBAD cannot be reached, since the position
-// cannot be turned into a star without it.
-func (c *Client) Locate(ctx context.Context, ra, dec float64) (Located, error) {
+// cannot be turned into a star without it. A star may be in several mission catalogues: the entry in
+// prefer (KIC, EPIC or TIC, or empty for no preference) wins, then the first in that order.
+func (c *Client) Locate(ctx context.Context, ra, dec float64, prefer string) (Located, error) {
 	rows, err := simbadRows(ctx, c.HTTP, c.SimbadURL, fmt.Sprintf(
 		"SELECT TOP 1 b.oid, b.main_id, b.ra, b.dec, b.sp_type, b.otype, b.plx_value, "+
 			"DISTANCE(POINT('ICRS', b.ra, b.dec), POINT('ICRS', %f, %f)) AS sep FROM basic AS b "+
@@ -289,7 +290,7 @@ func (c *Client) Locate(ctx context.Context, ra, dec float64) (Located, error) {
 
 	ids := c.simbadIDs(ctx, int64(oid))
 	var q Query
-	for _, want := range []string{"KIC", "EPIC", "TIC"} {
+	for _, want := range []string{prefer, "KIC", "EPIC", "TIC"} {
 		for _, id := range ids {
 			if m := missionEntryPattern.FindStringSubmatch(cleanID(id)); m != nil && m[1] == want {
 				q = Query{Catalog: m[1], ID: m[2]}
@@ -309,8 +310,8 @@ func (c *Client) Locate(ctx context.Context, ra, dec float64) (Located, error) {
 		_ = c.nasa(ctx, q, &out.Star)
 	}
 	// KIC and EPIC numbers are what people know those stars by; without one (a TIC number says
-	// little) the designation is the first catalogue name SIMBAD lists.
-	if (q.Catalog == "" || q.Catalog == "TIC") && len(out.Star.Aliases) > 0 {
+	// little, unless it was asked for) the designation is the first catalogue name SIMBAD lists.
+	if (q.Catalog == "" || q.Catalog == "TIC" && prefer != "TIC") && len(out.Star.Aliases) > 0 {
 		out.Designation = out.Star.Aliases[0]
 	}
 	// The display name is the common name if the star has one, else a mission name such as

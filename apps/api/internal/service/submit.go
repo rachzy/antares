@@ -19,7 +19,7 @@ import (
 
 // ExtractInput is a request to extract, and for Analyze also score, a star's features. A nil
 // SigmaClip means 5. ForceRefresh skips the caches and always queues a job. RunID and StarID only
-// affect Analyze.
+// affect Analyze, and FeaturesHash only Vet.
 type ExtractInput struct {
 	UploadToken  string
 	Query        string
@@ -35,6 +35,7 @@ type ExtractInput struct {
 	ForceRefresh bool
 	RunID        string
 	StarID       string
+	FeaturesHash string
 }
 
 // Outcome is either a finished Result, from the cache, or a queued job: the caller's Token and its
@@ -119,7 +120,7 @@ func (s *Service) submit(ctx context.Context, kind string, in ExtractInput) (Out
 			return Outcome{}, errf(KindInternal, "feature cache: %v", err)
 		}
 		if hit {
-			result := jobs.Result{Target: InfoOf(target), Cached: true, ShaulaVersion: version, Features: entry.Rows}
+			result := jobs.Result{Target: InfoOf(target), Cached: true, ShaulaVersion: version, Features: entry.Rows, FeaturesHash: entry.FeaturesHash}
 			if kind == jobs.KindAnalyze {
 				scored, err := s.score(ctx, entry.Rows, entry.FeaturesHash, run, in.StarID, &target.ID)
 				if err != nil {
@@ -144,11 +145,11 @@ func dedupeKey(kind string, targetID int64, paramsHash, version, runID string) s
 
 func (s *Service) enqueue(ctx context.Context, kind string, p jobs.Payload, version string) (Outcome, error) {
 	key := dedupeKey(kind, p.TargetID, p.Params.Hash(), version, p.RunID)
-	assigned := false
+	assigned := ""
 	if p.UploadID != "" {
 		key = "upload:" + p.UploadID + ":" + key
 		defer func() {
-			if !assigned {
+			if assigned == "" {
 				s.Uploads.Assign(p.UploadID, "")
 			}
 		}()
@@ -157,10 +158,25 @@ func (s *Service) enqueue(ctx context.Context, kind string, p jobs.Payload, vers
 	if err != nil {
 		return Outcome{}, errf(KindInternal, "encode job: %v", err)
 	}
-	joined, err := s.Jobs.Join(ctx, jobs.NewJob{
+	out, err := s.queue(ctx, s.Sched, jobs.NewJob{
 		Kind: kind, DedupeKey: key,
 		TargetID: p.TargetID, Request: payload,
-	}, s.Clock(), s.Cfg.TokenRetention)
+	}, func(jobID string) {
+		if p.UploadID != "" {
+			s.Uploads.Assign(p.UploadID, jobID)
+			assigned = jobID
+		}
+	})
+	if err != nil && assigned != "" {
+		s.Uploads.Release(assigned)
+	}
+	return out, err
+}
+
+// queue joins the active job with job.DedupeKey, or creates it and gives it to sched. created, if
+// not nil, runs once for a new job before it can start.
+func (s *Service) queue(ctx context.Context, sched *jobs.Scheduler, job jobs.NewJob, created func(jobID string)) (Outcome, error) {
+	joined, err := s.Jobs.Join(ctx, job, s.Clock(), s.Cfg.TokenRetention)
 	if err != nil {
 		return Outcome{}, errf(KindInternal, "create job: %v", err)
 	}
@@ -170,7 +186,7 @@ func (s *Service) enqueue(ctx context.Context, kind string, p jobs.Payload, vers
 	// and the client has not polled or connected yet.
 	room.Touch()
 	if !joined.Created {
-		position, _ := s.Sched.Position(joined.Job.ID)
+		position, _ := sched.Position(joined.Job.ID)
 		return Outcome{Token: joined.Token, Position: position}, nil
 	}
 
@@ -178,14 +194,10 @@ func (s *Service) enqueue(ctx context.Context, kind string, p jobs.Payload, vers
 	if err := s.Jobs.AddMilestone(ctx, joined.Job.ID, int(ev.Seq), "queued", "Waiting for a free slot", ev.At); err != nil {
 		s.log().Warn("persist queued milestone", "job", joined.Job.ID, "error", err)
 	}
-	if p.UploadID != "" {
-		s.Uploads.Assign(p.UploadID, joined.Job.ID)
-		assigned = true
+	if created != nil {
+		created(joined.Job.ID)
 	}
-	position, err := s.Sched.Enqueue(joined.Job.ID)
-	if err != nil && assigned {
-		s.Uploads.Release(joined.Job.ID)
-	}
+	position, err := sched.Enqueue(joined.Job.ID)
 	if errors.Is(err, jobs.ErrQueueFull) {
 		message := "the queue was full"
 		// Record the rejection even if the client has gone.

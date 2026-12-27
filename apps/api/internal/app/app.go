@@ -37,7 +37,7 @@ type App struct {
 	Handler http.Handler
 
 	svc       *service.Service
-	sched     *jobs.Scheduler
+	scheds    []*jobs.Scheduler
 	hub       *hub.Hub
 	jobs      jobs.Store
 	clock     func() time.Time
@@ -48,9 +48,10 @@ type App struct {
 }
 
 // New fails the jobs the previous run left active, learns the upstream versions and assembles the
-// app. An unreachable service is only logged; readiness follows once a later Tick reaches it. ctx
-// bounds this startup work only: jobs run on their own context until Shutdown.
-func New(ctx context.Context, cfg config.Config, db *sql.DB, shaula upstream.Shaula, fang upstream.Fang, log *slog.Logger) (*App, error) {
+// app. An unreachable service is only logged; readiness follows once a later Tick reaches it. Lesath
+// is optional, so it is not asked here. ctx bounds this startup work only: jobs run on their own
+// context until Shutdown.
+func New(ctx context.Context, cfg config.Config, db *sql.DB, shaula upstream.Shaula, fang upstream.Fang, lesath upstream.Lesath, log *slog.Logger) (*App, error) {
 	clock := func() time.Time { return time.Now().UTC() }
 	js := jobs.Store{DB: db}
 
@@ -74,10 +75,12 @@ func New(ctx context.Context, cfg config.Config, db *sql.DB, shaula upstream.Sha
 		Targets:     store.Targets{DB: db},
 		Features:    cache.FeatureCache{DB: db},
 		Predictions: cache.PredictionCache{DB: db},
+		GaiaChecks:  cache.GaiaCheckCache{DB: db},
 		Jobs:        js,
 		Hub:         rooms,
 		Shaula:      shaula,
 		Fang:        fang,
+		Lesath:      lesath,
 		Catalog: &catalog.Cached{
 			Source: catalog.NewClient(cfg.SimbadURL, cfg.NASAURL), TTL: cfg.CatalogTTL, Clock: clock,
 		},
@@ -94,11 +97,11 @@ func New(ctx context.Context, cfg config.Config, db *sql.DB, shaula upstream.Sha
 	runner := &jobs.Runner{
 		Uploads: uploads,
 		Jobs:    js, Features: svc.Features, Predictions: svc.Predictions, Hub: rooms,
-		Shaula: shaula, Fang: fang, Clock: clock, Log: log,
+		Shaula: shaula, Fang: fang, Lesath: lesath, GaiaChecks: svc.GaiaChecks, Clock: clock, Log: log,
 		JobTimeout: cfg.JobTimeout, StallTimeout: cfg.StallTimeout, TESSTTL: cfg.TESSTTL,
 		ShaulaVersion: func() string { v, _ := svc.Versions(); return v },
 	}
-	sched := jobs.NewScheduler(jobs.SchedulerOptions{
+	options := jobs.SchedulerOptions{
 		MaxActive: cfg.MaxActive,
 		MaxQueue:  cfg.MaxQueue,
 		Grace:     cfg.PromotionGrace,
@@ -113,13 +116,15 @@ func New(ctx context.Context, cfg config.Config, db *sql.DB, shaula upstream.Sha
 				room.Append(hub.State("queued", fmt.Sprintf("Position %d in the queue", position)))
 			}
 		},
-	})
-	svc.Sched = sched
+	}
+	svc.Sched = jobs.NewScheduler(options)
+	options.MaxActive = cfg.MaxVetActive
+	svc.VetSched = jobs.NewScheduler(options)
 
 	return &App{
 		Handler:   httpapi.New(svc, cfg, log),
 		svc:       svc,
-		sched:     sched,
+		scheds:    []*jobs.Scheduler{svc.Sched, svc.VetSched},
 		hub:       rooms,
 		jobs:      js,
 		clock:     clock,
@@ -149,7 +154,9 @@ func (a *App) janitor() {
 // hour ago, delete expired subscriptions and unreferenced finished jobs, and refresh the upstream
 // versions.
 func (a *App) Tick(ctx context.Context) {
-	a.sched.Sweep()
+	for _, sched := range a.scheds {
+		sched.Sweep()
+	}
 	a.svc.Uploads.Sweep()
 	a.hub.Reap(a.clock().Add(-roomRetention))
 	if n, err := a.jobs.DeleteExpired(ctx, a.clock()); err != nil {
@@ -160,17 +167,22 @@ func (a *App) Tick(ctx context.Context) {
 	if err := a.svc.RefreshVersions(ctx); err != nil {
 		a.log.Warn("refresh upstream versions", "error", err)
 	}
+	a.svc.RefreshLesath(ctx)
 }
 
-// Shutdown stops the janitor and the scheduler and waits for running jobs. If ctx ends first it
+// Shutdown stops the janitor and the schedulers and waits for running jobs. If ctx ends first it
 // cancels them, then still waits while they record the interruption. It returns nil.
 func (a *App) Shutdown(ctx context.Context) error {
 	a.stopOnce.Do(func() { close(a.stop) })
 
-	a.sched.Stop()
+	for _, sched := range a.scheds {
+		sched.Stop()
+	}
 	drained := make(chan struct{})
 	go func() {
-		a.sched.Wait()
+		for _, sched := range a.scheds {
+			sched.Wait()
+		}
 		close(drained)
 	}()
 	select {

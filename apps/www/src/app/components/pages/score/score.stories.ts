@@ -3,7 +3,7 @@ import {
   type Meta,
   type StoryObj,
 } from '@storybook/angular';
-import { events, jobResult, stage } from '../../../../stories/fixtures';
+import { events, gaia, jobResult, stage } from '../../../../stories/fixtures';
 import { failure, provideRun } from '../../../../stories/run-store.mock';
 import { Score } from './score';
 
@@ -31,6 +31,32 @@ export const Scored: Story = {
   decorators: [
     run({ status: 'done', events: events.predict(), result: jobResult(true) }),
   ],
+};
+
+const scored = {
+  status: 'done' as const,
+  events: events.predict(),
+  result: jobResult(true),
+};
+const withGaia = (state: Parameters<typeof provideRun>[0]['gaia']) =>
+  applicationConfig({
+    providers: [...provideRun({ extract, score: stage(scored), gaia: state })],
+  });
+
+export const GaiaChecking: Story = {
+  decorators: [withGaia({ phase: 'checking' })],
+};
+
+export const GaiaWarning: Story = {
+  decorators: [withGaia({ phase: 'done', result: gaia.warning })],
+};
+
+export const GaiaNothingFound: Story = {
+  decorators: [withGaia({ phase: 'done', result: gaia.nothingFound })],
+};
+
+export const GaiaUnavailable: Story = {
+  decorators: [withGaia({ phase: 'unavailable' })],
 };
 
 export const NothingScored: Story = {
